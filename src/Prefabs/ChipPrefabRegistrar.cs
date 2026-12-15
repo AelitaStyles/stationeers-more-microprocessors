@@ -18,13 +18,9 @@ namespace MoreMicroprocessors;
 /// registers Stationpedia localisation, and injects Electronics Printer recipes.
 /// </summary>
 internal static class ChipPrefabRegistrar {
-	private const string BundleName = "moremicroprocessors";
-	private const string BundleResourceName = "MoreMicroprocessors.Assets.moremicroprocessors.assets";
-
-	private static readonly EmbeddedBundleHandle BundleHandle = new(
+	private static readonly EmbeddedAssetPack AssetPack = new(
 		Assembly.GetExecutingAssembly(),
-		BundleName,
-		BundleResourceName
+		"MoreMicroprocessors.Assets."
 	);
 
 	private static bool _prefabsRegistered;
@@ -79,7 +75,7 @@ internal static class ChipPrefabRegistrar {
 		ResetPrefabs();
 		PrefabLocalization.Reset();
 		PrefabStationpedia.Reset();
-		BundleHandle.Unload(unloadAllLoadedObjects: true);
+		AssetPack.Unload();
 	}
 
 	private static void RegisterLocalizations() {
@@ -98,12 +94,6 @@ internal static class ChipPrefabRegistrar {
 			return;
 		}
 
-		bool hasBundle = !PrefabRegistryHelper.IsHeadless
-			&& BundleHandle.Load(
-				msg => MoreMicroprocessorsPlugin.Log?.LogInfo(msg),
-				msg => MoreMicroprocessorsPlugin.Log?.LogWarning(msg)
-			) != null;
-
 		foreach (ChipSpec spec in ChipSpecRegistry.AllSpecs) {
 			if (spec.IsVanilla) {
 				continue;
@@ -114,8 +104,8 @@ internal static class ChipPrefabRegistrar {
 				continue;
 			}
 
-			GameObject customModel = hasBundle
-				? BundleHandle.FindAsset(spec.BundleAssetCandidates)
+			GameObject customModel = !PrefabRegistryHelper.IsHeadless
+				? AssetPack.LoadModel(spec.BundleAssetCandidates)
 				: null;
 
 			MachineTier tier = GetMachineTier(spec.Tier);

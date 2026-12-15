@@ -22,8 +22,9 @@
 		<!-- Krafs.Publicizer and MonoMod.Utils both define IgnoresAccessChecksToAttribute. -->
 		<NoWarn>$(NoWarn);CS0436</NoWarn>
 	</PropertyGroup>
-	<!-- Automatically embed any compiled Unity AssetBundles under Assets/ into the mod DLL. -->
+	<!-- Automatically embed Unity-free assets under Assets/Build/ into the mod DLL. -->
 	<ItemGroup>
-		<EmbeddedResource Include="Assets/*.assets" LogicalName="$(AssemblyName).Assets.%(Filename)%(Extension)" />
+		<EmbeddedResource Include="Assets/Build/**/*.glb.gz;Assets/Build/**/*.glb;Assets/Build/**/*.dds.gz;Assets/Build/**/*.dds;Assets/Build/**/*.png;Assets/Build/**/*.wav"
+		                  LogicalName="$(AssemblyName).Assets.%(RecursiveDir)%(Filename)%(Extension)" />
 	</ItemGroup>
 </Project>
