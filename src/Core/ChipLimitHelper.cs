@@ -1,0 +1,90 @@
+// Copyright (c) 2026 Aelita Styles
+// SPDX-License-Identifier: MIT
+
+using System;
+using System.Text;
+
+namespace MoreMicroprocessors;
+
+/// <summary>
+/// Pure C# validation and power-scaling helpers for programmable microprocessors.
+/// </summary>
+public static class ChipLimitHelper {
+	/// <summary>
+	/// Baseline active wattage of a vanilla <c>CircuitHousing</c> running an IC10.
+	/// </summary>
+	public const float VanillaHousingWatts = 50f;
+
+	/// <summary>
+	/// Counts lines and ASCII byte length of <paramref name="sourceCode"/> using the same
+	/// newline semantics as <c>ProgrammableChip.SetSourceCode</c>.
+	/// </summary>
+	public static void MeasureSource(string sourceCode, out int lineCount, out int byteCount) {
+		if (string.IsNullOrEmpty(sourceCode)) {
+			lineCount = 0;
+			byteCount = 0;
+			return;
+		}
+
+		byteCount = Encoding.ASCII.GetByteCount(sourceCode);
+
+		int lines = 1;
+		for (int i = 0; i < sourceCode.Length; i++) {
+			if (sourceCode[i] == '\n') {
+				lines++;
+			}
+		}
+
+		lineCount = lines;
+	}
+
+	/// <summary>
+	/// Checks whether <paramref name="sourceCode"/> fits within <paramref name="spec"/>'s line and byte budgets.
+	/// </summary>
+	public static bool FitsWithinLimits(
+		string sourceCode,
+		ChipSpec spec,
+		out int lineCount,
+		out int byteCount,
+		out string errorMessage
+	) {
+		MeasureSource(sourceCode, out lineCount, out byteCount);
+
+		if (spec == null) {
+			errorMessage = null;
+			return true;
+		}
+
+		bool linesOver = lineCount > spec.MaxLines;
+		bool bytesOver = byteCount > spec.MaxBytes;
+
+		if (!linesOver && !bytesOver) {
+			errorMessage = null;
+			return true;
+		}
+
+		if (linesOver && bytesOver) {
+			errorMessage = $"Exceeds {spec.ShortCode} limit ({lineCount}/{spec.MaxLines} lines, {byteCount}/{spec.MaxBytes} B)";
+		} else if (linesOver) {
+			errorMessage = $"Exceeds {spec.ShortCode} line limit ({lineCount}/{spec.MaxLines} lines)";
+		} else {
+			errorMessage = $"Exceeds {spec.ShortCode} byte limit ({byteCount}/{spec.MaxBytes} B)";
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Adjusts a circuit holder's active power draw based on the installed chip's wattage delta
+	/// relative to the vanilla 50 W IC10 baseline.
+	/// </summary>
+	public static float ComputeAdjustedPower(float baseUsedPower, ChipSpec spec) {
+		if (baseUsedPower <= 0f || spec == null) {
+			return baseUsedPower;
+		}
+
+		float delta = spec.PowerWatts - VanillaHousingWatts;
+		float adjusted = baseUsedPower + delta;
+		return Math.Max(1f, adjusted);
+	}
+}

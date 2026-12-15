@@ -9,7 +9,6 @@ using HarmonyLib;
 using LaunchPadBooster;
 using LaunchPadBooster.Networking;
 using Stationeers.ModKit;
-using Stationeers.PrefabKit;
 using StationeersMods.Interface;
 using ThisAssembly;
 
@@ -35,7 +34,7 @@ public sealed class MoreMicroprocessorsPlugin : BaseUnityPlugin {
 	internal static ModLifecycle Lifecycle { get; } = new();
 
 	/// <summary>
-	/// Initialises logging, LaunchPadBooster registration, and Harmony patches when the plugin loads.
+	/// Initialises logging, LaunchPadBooster registration, lifecycle hooks, and Harmony patches.
 	/// </summary>
 	private void Awake() {
 		Log = Logger;
@@ -45,13 +44,25 @@ public sealed class MoreMicroprocessorsPlugin : BaseUnityPlugin {
 				$"Awake (Guid: {PluginGuid}, Version: {PluginVersionGit}, BuildTime: {PluginBuildTime})"
 			);
 
+			ChipSpecRegistry.EnsureHashesInitialised();
+
 			BoosterMod = new Mod(PluginGuid, PluginVersion);
 			BoosterMod.Networking.Required = true;
 			BoosterMod.Networking.VersionValidator = VersionValidators.SameMinor(BoosterMod);
 
 			Lifecycle.Clear();
-			Lifecycle.OnClearPrefabs(PrefabCloneHelper.Reset);
-			Lifecycle.OnShutdown(PrefabCloneHelper.Reset);
+			Lifecycle.OnPrefabsLoaded(ChipPrefabRegistrar.Register);
+			Lifecycle.OnAfterLoadDataFiles(ChipPrefabRegistrar.EnsureRecipesRegistered);
+			Lifecycle.OnClearWorld(ProgrammableChipPatches.ClearSessionState);
+			Lifecycle.OnClearWorld(InputSourceCodePatches.ClearSessionState);
+			Lifecycle.OnClearPrefabs(ChipPrefabRegistrar.ResetPrefabs);
+			Lifecycle.OnShutdown(() => {
+				ProgrammableChipPatches.ClearSessionState();
+				InputSourceCodePatches.ClearSessionState();
+				ChipPrefabRegistrar.Shutdown();
+				Ic10EditorCompat.Dispose();
+				DelightfulDiegeticsCompat.Dispose();
+			});
 
 			HarmonyInstance = new Harmony(PluginGuid);
 			HarmonyInstance.PatchAll();

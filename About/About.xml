@@ -1,17 +1,54 @@
-<?xml version="1.0" encoding="utf-8"?>
-<ModMetadata xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <Name>More Microprocessors</Name>
-  <Author>Aelita Styles</Author>
-  <Version>0.1.0</Version>
-  <Description>Higher-tier programmable microprocessors beyond the base IC10.</Description>
-  <InGameDescription>Higher-tier programmable microprocessors beyond the base IC10.</InGameDescription>
-  <ChangeLog>Initial repository scaffold.</ChangeLog>
-  <WorkshopHandle>0</WorkshopHandle>
-  <Tags>
-    <Tag>StationeersLaunchPad</Tag>
-    <Tag>BepInEx</Tag>
-  </Tags>
-  <Dependencies />
-  <LoadBefore />
-  <LoadAfter />
+<?xml version="1.0" encoding="utf-8" ?>
+<ModMetadata
+	xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+>
+	<ModID />
+	<Name>More Microprocessors</Name>
+	<Author>Snowy</Author>
+	<Version>1.0.0</Version>
+	<Description>[h1]More Microprocessors[/h1]
+
+		Adds six new programmable microprocessors alongside a rebalanced IC10, trading code space against execution speed from early-game ingots to late-game superalloys.
+
+		[h2]Microprocessors[/h2]
+		Crafted in the Electronics Printer. Higher tiers draw more power and run hotter in their housing.
+		[list]
+		[*][b]IC08 (Tier 1):[/b] 256 lines, 8 KB, 128 ops/tick, 256 stack, 35 W. Cheap early-game chip made from Iron, Copper, and Gold.
+		[*][b]IC10 (Tier 1):[/b] 512 lines, 16 KB, 128 ops/tick, 512 stack, 50 W. Vanilla chip, rebalanced.
+		[*][b]IC8S (Tier 1):[/b] 256 lines, 8 KB, 256 ops/tick, 512 stack, 75 W.
+		[*][b]IC20 (Tier 2):[/b] 1024 lines, 32 KB, 128 ops/tick, 1024 stack, 75 W.
+		[*][b]IC1S (Tier 2):[/b] 512 lines, 16 KB, 256 ops/tick, 1024 stack, 110 W.
+		[*][b]IC2S (Tier 2):[/b] 1024 lines, 32 KB, 256 ops/tick, 2048 stack, 150 W.
+		[*][b]IC1X (Tier 2):[/b] 512 lines, 16 KB, 512 ops/tick, 2048 stack, 220 W.
+		[/list]
+
+		[h2]Compatibility[/h2]
+		[list]
+		[*]Fits every standard IC slot (housings, laptops, rockets, suits, and modded racks).
+		[*]Oversized scripts raise a compile error instead of truncating, so your code stays intact to re-import.
+		[*]Works in multiplayer, with Delightful Diegetics, and with StationeersIC10Editor.
+		[/list]
+
+		[h2]Requirements[/h2]
+		Requires [url=https://github.com/StationeersLaunchPad/StationeersLaunchPad]StationeersLaunchPad[/url] and BepInEx. Subscribing on Steam alone will not load this mod.
+
+		[h2]Bug Reports &amp; Contributions[/h2]
+		Source, bug reports, and pull requests live on [url=https://github.com/AelitaStyles/stationeers-more-microprocessors]GitHub[/url].
+
+		[b]AI Disclosure:[/b] Designed and tested by me with human-made assets; AI is only used for C# coding assistance and every line is reviewed. If it breaks, yell at me and I'll fix it.
+	</Description>
+	<ChangeLog>
+		[h3]Version 1.0.0:[/h3]
+		[list]
+		[*]Initial release
+		[/list]
+	</ChangeLog>
+	<WorkshopHandle>3856781483</WorkshopHandle>
+	<Tags>
+		<Tag>Mod</Tag>
+	</Tags>
+	<Dependencies />
+	<LoadBefore />
+	<LoadAfter />
 </ModMetadata>

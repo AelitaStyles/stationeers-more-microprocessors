@@ -207,11 +207,17 @@ def build_node(node, parent_obj, collection, meshes_by_id, materials_by_id, mesh
 	collection.objects.link(obj)
 	if parent_obj is not None:
 		obj.parent = parent_obj
-
-	obj.location = unity_pos_to_blender(node["local_position"])
-	obj.rotation_mode = "QUATERNION"
-	obj.rotation_quaternion = unity_rot_to_blender(node["local_rotation"])
-	obj.scale = unity_scale_to_blender(node["local_scale"])
+		obj.location = unity_pos_to_blender(node["local_position"])
+		obj.rotation_mode = "QUATERNION"
+		obj.rotation_quaternion = unity_rot_to_blender(node["local_rotation"])
+		obj.scale = unity_scale_to_blender(node["local_scale"])
+	else:
+		# Keep prefab root at origin/identity/unit scale so re-exporting to FBX never
+		# bakes a duplicate root transform on top of a cloned Unity prefab.
+		obj.location = Vector((0.0, 0.0, 0.0))
+		obj.rotation_mode = "QUATERNION"
+		obj.rotation_quaternion = Quaternion((1.0, 0.0, 0.0, 0.0))
+		obj.scale = Vector((1.0, 1.0, 1.0))
 
 	if not node.get("active", True):
 		obj.hide_viewport = True

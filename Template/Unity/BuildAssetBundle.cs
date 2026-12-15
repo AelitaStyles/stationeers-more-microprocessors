@@ -28,6 +28,8 @@ public static class StationeersModAssetBuilder {
 				throw new InvalidOperationException("No importable assets found under Assets/ (excluding Assets/Editor/).");
 			}
 
+			ConfigureModelImporters(assetPaths);
+
 			Directory.CreateDirectory(outputDir);
 
 			AssetBundleBuild[] builds = new[] {
@@ -62,6 +64,21 @@ public static class StationeersModAssetBuilder {
 		} catch (Exception ex) {
 			Debug.LogError($"[StationeersModAssetBuilder] AssetBundle build failed: {ex}");
 			EditorApplication.Exit(1);
+		}
+	}
+
+	/// <summary>
+	/// Enables <see cref="ModelImporter.bakeAxisConversion"/> on imported 3D models so Blender's
+	/// Z-up and centimetre scale are baked directly into mesh vertices.
+	/// </summary>
+	private static void ConfigureModelImporters(string[] assetPaths) {
+		for (int i = 0; i < assetPaths.Length; i++) {
+			ModelImporter importer = AssetImporter.GetAtPath(assetPaths[i]) as ModelImporter;
+			if (importer == null || importer.bakeAxisConversion) {
+				continue;
+			}
+			importer.bakeAxisConversion = true;
+			importer.SaveAndReimport();
 		}
 	}
 
