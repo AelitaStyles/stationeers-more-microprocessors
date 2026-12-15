@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetadata xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Name>More Microprocessors</Name>
+  <Author>Aelita Styles</Author>
+  <Version>0.1.0</Version>
+  <Description>Higher-tier programmable microprocessors beyond the base IC10.</Description>
+  <InGameDescription>Higher-tier programmable microprocessors beyond the base IC10.</InGameDescription>
+  <ChangeLog>Initial repository scaffold.</ChangeLog>
+  <WorkshopHandle>0</WorkshopHandle>
+  <Tags>
+    <Tag>StationeersLaunchPad</Tag>
+    <Tag>BepInEx</Tag>
+  </Tags>
+  <Dependencies />
+  <LoadBefore />
+  <LoadAfter />
+</ModMetadata>

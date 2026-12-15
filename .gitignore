@@ -1,0 +1,40 @@
+# Build outputs
+bin/
+obj/
+
+# Auto-generated version file
+VersionInfo.g.cs
+
+# NuGet
+packages/
+*.nupkg
+*.snupkg
+
+# IDE & editor files
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.sln.docstates
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Dumped reference assets
+Assets/Raw/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Unity metadata
+*.meta
+
+# Blender backups
+*.blend1
+*.blend2

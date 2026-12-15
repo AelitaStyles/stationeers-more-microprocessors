@@ -1,0 +1,9 @@
+<?xml version="1.0" ?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+	<PropertyGroup>
+		<ModID>stationeers-more-microprocessors</ModID>
+		<AssemblyName>MoreMicroprocessors</AssemblyName>
+		<Description>Higher-tier programmable microprocessors beyond the base IC10 for Stationeers.</Description>
+		<StationeersDirectory></StationeersDirectory>
+	</PropertyGroup>
+</Project>
