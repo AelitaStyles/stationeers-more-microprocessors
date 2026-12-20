@@ -139,6 +139,9 @@ public static partial class ChipSpecRegistry {
 
 	private static readonly Dictionary<string, ChipSpec> ByPrefabName = BuildNameMap();
 
+	/// <summary>
+	/// Builds the case-sensitive prefab-name lookup table from <see cref="AllSpecs"/>.
+	/// </summary>
 	private static Dictionary<string, ChipSpec> BuildNameMap() {
 		Dictionary<string, ChipSpec> map = new(StringComparer.Ordinal);
 		foreach (ChipSpec spec in AllSpecs) {

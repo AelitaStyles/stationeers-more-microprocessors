@@ -6,7 +6,7 @@
 	<ModID />
 	<Name>More Microprocessors</Name>
 	<Author>Snowy</Author>
-	<Version>1.0.0</Version>
+	<Version>1.1.0</Version>
 	<Description>[h1]More Microprocessors[/h1]
 
 		Adds six new programmable microprocessors alongside a rebalanced IC10, trading code space against execution speed from early-game ingots to late-game superalloys.
@@ -39,6 +39,12 @@
 		[b]AI Disclosure:[/b] Designed and tested by me with human-made assets; AI is only used for C# coding assistance and every line is reviewed. If it breaks, yell at me and I'll fix it.
 	</Description>
 	<ChangeLog>
+		[h3]Version 1.1.0:[/h3]
+		[list]
+		[*]Battery-powered portable devices (suits, AIMEe, tablets, and toolbelts) now drain battery proportionally to the installed chip's wattage
+		[*]Minor backend changes
+		[/list]
+
 		[h3]Version 1.0.0:[/h3]
 		[list]
 		[*]Initial release

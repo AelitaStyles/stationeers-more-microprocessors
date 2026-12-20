@@ -24,10 +24,7 @@ public sealed class MoreMicroprocessorsPlugin : BaseUnityPlugin {
 	public const string PluginName = ModInfo.AssemblyName;
 	public const string PluginVersion = ModInfo.Version;
 	public const string PluginVersionGit = ModInfo.VersionGit;
-	public static readonly string PluginBuildTime =
-		ThingLifetime.ParseBuildTime(ModInfo.BuiltTime)
-			.ToLocalTime()
-			.ToString("o", CultureInfo.InvariantCulture);
+	public static readonly string PluginBuildTime = ThingLifetime.FormatLocalBuildTime(ModInfo.BuiltTime);
 	internal static ManualLogSource Log { get; private set; }
 	internal static Mod BoosterMod { get; private set; }
 	internal static Harmony HarmonyInstance { get; private set; }
@@ -76,8 +73,8 @@ public sealed class MoreMicroprocessorsPlugin : BaseUnityPlugin {
 	/// Releases runtime state and Harmony patches when the plugin unloads.
 	/// </summary>
 	private void OnDestroy() {
-		Log.LogInfo($"OnDestroy (Version: {PluginVersionGit})");
-		Lifecycle.RunShutdown(ex => Log?.LogError($"Error during OnDestroy: {ex}"));
+		Logger?.LogInfo($"OnDestroy (Version: {PluginVersionGit})");
+		Lifecycle.RunShutdown(ex => Logger?.LogError($"Error during OnDestroy: {ex}"));
 		Lifecycle.Clear();
 		HarmonyInstance?.UnpatchSelf();
 		HarmonyInstance = null;

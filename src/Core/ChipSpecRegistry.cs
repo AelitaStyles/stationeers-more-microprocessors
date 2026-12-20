@@ -11,7 +11,7 @@ namespace MoreMicroprocessors;
 /// Runtime Unity hash lookup and cross-mod API extensions for <see cref="ChipSpecRegistry"/>.
 /// </summary>
 public static partial class ChipSpecRegistry {
-	private static Dictionary<int, ChipSpec> _byPrefabHash;
+	private static volatile Dictionary<int, ChipSpec> _byPrefabHash;
 
 	/// <summary>
 	/// Populates the Unity <see cref="Animator.StringToHash"/> lookup table on the main thread.

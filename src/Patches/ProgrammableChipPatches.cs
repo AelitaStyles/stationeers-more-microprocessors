@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using Assets.Scripts.Objects;
 using Assets.Scripts.Objects.Electrical;
 using HarmonyLib;
+using UnityEngine;
 
 namespace MoreMicroprocessors;
 
@@ -30,8 +31,10 @@ internal static class ProgrammableChipPatches {
 	/// Resizes <paramref name="chip"/>'s backing <c>_Stack</c> array to match its <see cref="ChipSpec.StackSize"/>.
 	/// </summary>
 	internal static void EnsureStackSize(ProgrammableChip chip) {
-		ChipSpec spec = ChipSpecRegistry.GetSpec(chip);
-		if (spec == null) {
+		if (ReferenceEquals(chip, null)) {
+			return;
+		}
+		if (!ChipSpecRegistry.TryGetByPrefabHash(chip.PrefabHash, out ChipSpec spec)) {
 			return;
 		}
 
@@ -48,8 +51,14 @@ internal static class ProgrammableChipPatches {
 		stack = resized;
 	}
 
+	/// <summary>
+	/// Ensures newly instantiated chips receive their tier-appropriate stack array.
+	/// </summary>
 	[HarmonyPatch(typeof(Item), nameof(Item.Awake))]
 	private static class ItemAwakePatch {
+		/// <summary>
+		/// Resizes the stack when an awakened item is a <see cref="ProgrammableChip"/>.
+		/// </summary>
 		[HarmonyPostfix]
 		private static void Postfix(Item __instance) {
 			if (__instance is ProgrammableChip chip) {
@@ -58,24 +67,42 @@ internal static class ProgrammableChipPatches {
 		}
 	}
 
+	/// <summary>
+	/// Ensures stack capacity is sized before saved stack entries are deserialised.
+	/// </summary>
 	[HarmonyPatch(typeof(ProgrammableChip), nameof(ProgrammableChip.DeserializeSave))]
 	private static class DeserializeSavePatch {
+		/// <summary>
+		/// Resizes the stack prior to save deserialisation.
+		/// </summary>
 		[HarmonyPrefix]
 		private static void Prefix(ProgrammableChip __instance) {
 			EnsureStackSize(__instance);
 		}
 	}
 
+	/// <summary>
+	/// Ensures callers querying stack size always observe the chip's tier-adjusted capacity.
+	/// </summary>
 	[HarmonyPatch(typeof(ProgrammableChip), nameof(ProgrammableChip.GetStackSize))]
 	private static class GetStackSizePatch {
+		/// <summary>
+		/// Resizes the stack if not yet initialised before returning its length.
+		/// </summary>
 		[HarmonyPrefix]
 		private static void Prefix(ProgrammableChip __instance) {
 			EnsureStackSize(__instance);
 		}
 	}
 
+	/// <summary>
+	/// Overrides per-tick instruction budget to match the installed chip's clock tier.
+	/// </summary>
 	[HarmonyPatch(typeof(ProgrammableChip), nameof(ProgrammableChip.Execute))]
 	private static class ExecutePatch {
+		/// <summary>
+		/// Replaces <paramref name="runCount"/> with the chip's <see cref="ChipSpec.OpsPerTick"/>.
+		/// </summary>
 		[HarmonyPrefix]
 		private static void Prefix(ProgrammableChip __instance, ref int runCount) {
 			if (ChipSpecRegistry.TryGetByPrefabHash(__instance.PrefabHash, out ChipSpec spec)) {
@@ -84,8 +111,14 @@ internal static class ProgrammableChipPatches {
 		}
 	}
 
-	[HarmonyPatch(typeof(ProgrammableChip), nameof(ProgrammableChip.SetSourceCode), new[] { typeof(string) })]
+	/// <summary>
+	/// Enforces per-chip line and byte limits when loading source code, preserving oversized code for re-import.
+	/// </summary>
+	[HarmonyPatch(typeof(ProgrammableChip), nameof(ProgrammableChip.SetSourceCode), typeof(string))]
 	private static class SetSourceCodePatch {
+		/// <summary>
+		/// Rejects source code exceeding the chip's limits with a <c>PayloadOverflow</c> compile error.
+		/// </summary>
 		[HarmonyPrefix]
 		private static bool Prefix(ProgrammableChip __instance, string sourceCode) {
 			EnsureStackSize(__instance);
@@ -102,28 +135,47 @@ internal static class ProgrammableChipPatches {
 				return true;
 			}
 
-			// Reject oversized code with a compile error while preserving SourceCode for re-import.
-			__instance._LinesOfCode.Clear();
-			__instance._Aliases.Clear();
-			__instance._Defines.Clear();
-			__instance._JumpTags.Clear();
-			__instance._ErrorType = ProgrammableChipException.ICExceptionType.None;
-			__instance._ErrorLineNumber = 0;
-			__instance._Registers[__instance._StackPointerIndex] = 0.0;
-			__instance.SourceCode = new AsciiString(text);
-			__instance.CompileErrorLineNumber = (ushort)Math.Min(spec.MaxLines, ushort.MaxValue);
-			__instance.CompileErrorType = ProgrammableChipException.ICExceptionType.PayloadOverflow;
-			__instance.CircuitHousing?.RaiseError(1);
-			__instance._NextAddr = 0;
-			__instance.ParentSlot?.RefreshQuantity();
-
-			LimitErrorMessages[__instance.ReferenceId] = errorMessage;
+			RejectOversizedSource(__instance, spec, text, errorMessage);
 			return false;
+		}
+
+		/// <summary>
+		/// Marks the chip with a <c>PayloadOverflow</c> compile error while preserving raw source code for re-import.
+		/// </summary>
+		private static void RejectOversizedSource(ProgrammableChip chip, ChipSpec spec, string text, string errorMessage) {
+			chip._LinesOfCode.Clear();
+			chip._Aliases.Clear();
+			chip._Defines.Clear();
+			chip._JumpTags.Clear();
+			chip._ErrorType = ProgrammableChipException.ICExceptionType.None;
+			chip._ErrorLineNumber = 0;
+			if (chip._Registers != null
+				&& chip._StackPointerIndex >= 0
+				&& chip._StackPointerIndex < chip._Registers.Length) {
+				chip._Registers[chip._StackPointerIndex] = 0.0;
+			}
+			chip.SourceCode = new AsciiString(text);
+			chip.CompileErrorLineNumber = (ushort)Math.Min(spec.MaxLines, ushort.MaxValue);
+			chip.CompileErrorType = ProgrammableChipException.ICExceptionType.PayloadOverflow;
+			if (chip.CircuitHousing != null
+				&& (chip.CircuitHousing is not UnityEngine.Object housingObj || housingObj != null)) {
+				chip.CircuitHousing.RaiseError(1);
+			}
+			chip._NextAddr = 0;
+			chip.ParentSlot?.RefreshQuantity();
+
+			LimitErrorMessages[chip.ReferenceId] = errorMessage;
 		}
 	}
 
+	/// <summary>
+	/// Appends detailed line/byte limit failure messages to the chip's hover tooltip.
+	/// </summary>
 	[HarmonyPatch(typeof(ProgrammableChip), nameof(ProgrammableChip.AppendErrorsToActionInstance))]
 	private static class AppendErrorsPatch {
+		/// <summary>
+		/// Adds the stored over-limit error message to <paramref name="actionInstance"/> when present.
+		/// </summary>
 		[HarmonyPostfix]
 		private static void Postfix(ProgrammableChip __instance, Thing.DelayedActionInstance actionInstance) {
 			if (actionInstance == null || !__instance.CompilationError) {

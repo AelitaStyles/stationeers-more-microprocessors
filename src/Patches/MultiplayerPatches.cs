@@ -15,6 +15,9 @@ namespace MoreMicroprocessors;
 internal static class MultiplayerPatches {
 	private const float ExtendedTimeoutSeconds = 5f;
 
+	/// <summary>
+	/// Evaluates chunk-reassembly expiry against <see cref="ExtendedTimeoutSeconds"/> instead of vanilla's shorter window.
+	/// </summary>
 	[HarmonyPrefix]
 	private static bool Prefix(IntegratedCircuitHeader __instance, ref bool __result) {
 		__result = __instance._receivedTime + ExtendedTimeoutSeconds < Time.time;

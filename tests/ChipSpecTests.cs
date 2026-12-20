@@ -8,7 +8,13 @@ using Xunit;
 
 namespace MoreMicroprocessors.Tests;
 
+/// <summary>
+/// Unit tests covering the microprocessor catalogue, source-limit validation, and power-scaling math.
+/// </summary>
 public sealed class ChipSpecTests {
+	/// <summary>
+	/// Verifies all seven chip models have unique prefab names, unique 4-character short codes, and name lookups.
+	/// </summary>
 	[Fact]
 	public void AllSpecs_HasSevenUniqueFourCharModels() {
 		Assert.Equal(7, ChipSpecRegistry.AllSpecs.Length);
@@ -25,6 +31,9 @@ public sealed class ChipSpecTests {
 		}
 	}
 
+	/// <summary>
+	/// Verifies each chip model's line, byte, ops/tick, stack, and wattage specifications match the tier matrix.
+	/// </summary>
 	[Theory]
 	[InlineData("ItemIntegratedCircuit08", 256, 8192, 128, 256, 35f)]
 	[InlineData("ItemIntegratedCircuit10", 512, 16384, 128, 512, 50f)]
@@ -49,6 +58,9 @@ public sealed class ChipSpecTests {
 		Assert.Equal(expectedWatts, spec.PowerWatts);
 	}
 
+	/// <summary>
+	/// Verifies empty source and exact line/byte boundary inputs are accepted without errors.
+	/// </summary>
 	[Fact]
 	public void FitsWithinLimits_AcceptsEmptyAndExactBoundary() {
 		Assert.True(ChipLimitHelper.FitsWithinLimits(string.Empty, ChipSpecRegistry.Ic08, out int lines, out int bytes, out string err));
@@ -68,6 +80,9 @@ public sealed class ChipSpecTests {
 		Assert.Null(err);
 	}
 
+	/// <summary>
+	/// Verifies line and byte limit overruns are rejected with messages naming the chip model and counts.
+	/// </summary>
 	[Fact]
 	public void FitsWithinLimits_RejectsLineAndByteOverrunsWithClearMessage() {
 		string overLines = string.Join("\n", Enumerable.Repeat("yield", 257));
@@ -83,6 +98,9 @@ public sealed class ChipSpecTests {
 		Assert.Contains("8193/8192", byteErr);
 	}
 
+	/// <summary>
+	/// Verifies active housing power draw scales by each chip's wattage delta relative to the vanilla IC10 baseline.
+	/// </summary>
 	[Fact]
 	public void ComputeAdjustedPower_ScalesRelativeToVanillaHousing() {
 		Assert.Equal(0f, ChipLimitHelper.ComputeAdjustedPower(0f, ChipSpecRegistry.Ic1X));
@@ -94,5 +112,19 @@ public sealed class ChipSpecTests {
 		Assert.Equal(270f, ChipLimitHelper.ComputeAdjustedPower(100f, ChipSpecRegistry.Ic1X));
 		// Never drops below 1 W when active.
 		Assert.Equal(1f, ChipLimitHelper.ComputeAdjustedPower(10f, ChipSpecRegistry.Ic08));
+	}
+
+	/// <summary>
+	/// Verifies battery-powered holder drain scales proportionally relative to the vanilla 2.5 J/tick (5 W) IC10 draw.
+	/// </summary>
+	[Fact]
+	public void ComputeBatteryDrainPerTick_ScalesProportionallyToChipWattage() {
+		Assert.Equal(2.5f, ChipLimitHelper.ComputeBatteryDrainPerTick(null));
+		Assert.Equal(1.75f, ChipLimitHelper.ComputeBatteryDrainPerTick(ChipSpecRegistry.Ic08), precision: 3);
+		Assert.Equal(2.5f, ChipLimitHelper.ComputeBatteryDrainPerTick(ChipSpecRegistry.Ic10), precision: 3);
+		Assert.Equal(3.75f, ChipLimitHelper.ComputeBatteryDrainPerTick(ChipSpecRegistry.Ic8S), precision: 3);
+		Assert.Equal(5.5f, ChipLimitHelper.ComputeBatteryDrainPerTick(ChipSpecRegistry.Ic1S), precision: 3);
+		Assert.Equal(7.5f, ChipLimitHelper.ComputeBatteryDrainPerTick(ChipSpecRegistry.Ic2S), precision: 3);
+		Assert.Equal(11.0f, ChipLimitHelper.ComputeBatteryDrainPerTick(ChipSpecRegistry.Ic1X), precision: 3);
 	}
 }

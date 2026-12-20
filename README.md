@@ -27,7 +27,7 @@ Requires `stationeers-modkit` and `stationeers-prefabkit` cloned alongside this 
 
 ```bash
 ./build.sh            # Build Release, run unit tests, deploy
-./build.sh --assets   # Pack Assets/Build/ into Assets/moremicroprocessors.assets, then build/test/deploy
+./build.sh --assets   # Convert Assets/Source/ -> Assets/Build/ (.glb.gz/.dds.gz/.wav), then build/test/deploy
 ```
 
 ## Contributing

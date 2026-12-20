@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 using System;
-using System.Reflection;
+using LaunchPadBooster.Utils;
 using Stationeers.ModKit;
 
 namespace MoreMicroprocessors;
@@ -23,47 +23,14 @@ internal static class DelightfulDiegeticsCompat {
 			return;
 		}
 
-		MethodInfo registerFull = apiType.GetMethod(
-			"RegisterChipLimits",
-			BindingFlags.Public | BindingFlags.Static,
-			binder: null,
-			types: new[] { typeof(string), typeof(int), typeof(int), typeof(int), typeof(int), typeof(string) },
-			modifiers: null
-		);
-
-		MethodInfo registerWithStack = registerFull == null
-			? apiType.GetMethod(
-				"RegisterChipLimits",
-				BindingFlags.Public | BindingFlags.Static,
-				binder: null,
-				types: new[] { typeof(string), typeof(int), typeof(int), typeof(int), typeof(string) },
-				modifiers: null
-			)
-			: null;
-
-		MethodInfo registerLegacy = registerFull == null && registerWithStack == null
-			? apiType.GetMethod(
-				"RegisterChipLimits",
-				BindingFlags.Public | BindingFlags.Static,
-				binder: null,
-				types: new[] { typeof(string), typeof(int), typeof(int), typeof(string) },
-				modifiers: null
-			)
-			: null;
-
-		if (registerFull == null && registerWithStack == null && registerLegacy == null) {
+		Action<ChipSpec> register = ResolveRegisterAction(apiType);
+		if (register == null) {
 			return;
 		}
 
 		try {
 			foreach (ChipSpec spec in ChipSpecRegistry.AllSpecs) {
-				if (registerFull != null) {
-					registerFull.Invoke(null, new object[] { spec.PrefabName, spec.MaxLines, spec.MaxBytes, spec.StackSize, spec.OpsPerTick, spec.ShortCode });
-				} else if (registerWithStack != null) {
-					registerWithStack.Invoke(null, new object[] { spec.PrefabName, spec.MaxLines, spec.MaxBytes, spec.StackSize, spec.ShortCode });
-				} else {
-					registerLegacy.Invoke(null, new object[] { spec.PrefabName, spec.MaxLines, spec.MaxBytes, spec.ShortCode });
-				}
+				register(spec);
 			}
 			MoreMicroprocessorsPlugin.Log?.LogInfo(
 				$"Registered {ChipSpecRegistry.AllSpecs.Length} chip limit profiles with Delightful Diegetics."
@@ -71,6 +38,25 @@ internal static class DelightfulDiegeticsCompat {
 		} catch (Exception ex) {
 			MoreMicroprocessorsPlugin.Log?.LogWarning($"Failed to register chip limits with Delightful Diegetics: {ex.Message}");
 		}
+	}
+
+	/// <summary>
+	/// Binds a strongly-typed delegate to the newest supported <c>RegisterChipLimits</c> overload on <paramref name="apiType"/>.
+	/// </summary>
+	private static Action<ChipSpec> ResolveRegisterAction(Type apiType) {
+		if (CompatUtils.TryMakeDelegate(apiType, "RegisterChipLimits", out Action<string, int, int, int, int, string> reg6)) {
+			return spec => reg6(spec.PrefabName, spec.MaxLines, spec.MaxBytes, spec.StackSize, spec.OpsPerTick, spec.ShortCode);
+		}
+
+		if (CompatUtils.TryMakeDelegate(apiType, "RegisterChipLimits", out Action<string, int, int, int, string> reg5)) {
+			return spec => reg5(spec.PrefabName, spec.MaxLines, spec.MaxBytes, spec.StackSize, spec.ShortCode);
+		}
+
+		if (CompatUtils.TryMakeDelegate(apiType, "RegisterChipLimits", out Action<string, int, int, string> reg4)) {
+			return spec => reg4(spec.PrefabName, spec.MaxLines, spec.MaxBytes, spec.ShortCode);
+		}
+
+		return null;
 	}
 
 	/// <summary>Disposes the assembly probe on plugin shutdown.</summary>

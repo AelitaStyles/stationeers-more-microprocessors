@@ -14,6 +14,9 @@ namespace MoreMicroprocessors;
 /// </summary>
 [HarmonyPatch(typeof(Device), nameof(Device.GetUsedPower))]
 internal static class PowerDrawPatches {
+	/// <summary>
+	/// Adjusts active wattage returned by <see cref="Device.GetUsedPower"/> for circuit holders running a known chip.
+	/// </summary>
 	[HarmonyPostfix]
 	private static void Postfix(Device __instance, ref float __result) {
 		if (__result <= 0f || __instance is not ICircuitHolder holder) {

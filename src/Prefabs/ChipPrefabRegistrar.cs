@@ -5,8 +5,6 @@ using System;
 using System.Reflection;
 using Assets.Scripts.Objects;
 using Assets.Scripts.Objects.Electrical;
-using Assets.Scripts.Util;
-using Reagents;
 using Stationeers.PrefabKit;
 using UnityEngine;
 
@@ -14,7 +12,7 @@ namespace MoreMicroprocessors;
 
 /// <summary>
 /// Clones vanilla <c>ItemIntegratedCircuit10</c> into the six new microprocessor prefabs,
-/// applies optional custom AssetBundle meshes (falling back to HSV-tinted placeholders),
+/// applies optional custom embedded meshes (falling back to HSV-tinted placeholders),
 /// registers Stationpedia localisation, and injects Electronics Printer recipes.
 /// </summary>
 internal static class ChipPrefabRegistrar {
@@ -42,7 +40,7 @@ internal static class ChipPrefabRegistrar {
 				RegisterCustomPrefabs();
 			}
 
-			RegisterRecipes();
+			ChipRecipeRegistrar.RegisterRecipes();
 		} catch (Exception ex) {
 			MoreMicroprocessorsPlugin.Log?.LogError($"Failed to register microprocessor prefabs: {ex}");
 		}
@@ -54,7 +52,7 @@ internal static class ChipPrefabRegistrar {
 	public static void EnsureRecipesRegistered() {
 		try {
 			RegisterLocalizations();
-			RegisterRecipes();
+			ChipRecipeRegistrar.RegisterRecipes();
 		} catch (Exception ex) {
 			MoreMicroprocessorsPlugin.Log?.LogError($"Failed to inject Electronics Printer recipes: {ex}");
 		}
@@ -69,7 +67,7 @@ internal static class ChipPrefabRegistrar {
 	}
 
 	/// <summary>
-	/// Releases the embedded AssetBundle handle and caches on plugin shutdown.
+	/// Unloads the embedded asset pack and clears caches on plugin shutdown.
 	/// </summary>
 	public static void Shutdown() {
 		ResetPrefabs();
@@ -78,6 +76,9 @@ internal static class ChipPrefabRegistrar {
 		AssetPack.Unload();
 	}
 
+	/// <summary>
+	/// Registers display names and descriptions for all microprocessors (including the vanilla IC10).
+	/// </summary>
 	private static void RegisterLocalizations() {
 		foreach (ChipSpec spec in ChipSpecRegistry.AllSpecs) {
 			int hash = Animator.StringToHash(spec.PrefabName);
@@ -85,6 +86,9 @@ internal static class ChipPrefabRegistrar {
 		}
 	}
 
+	/// <summary>
+	/// Clones <c>ItemIntegratedCircuit10</c> into each custom chip prefab and applies custom models or fallback tints.
+	/// </summary>
 	private static void RegisterCustomPrefabs() {
 		ProgrammableChip vanillaSource = Prefab.Find<ProgrammableChip>(ChipSpecRegistry.VanillaIc10PrefabName);
 		if (vanillaSource == null) {
@@ -95,170 +99,69 @@ internal static class ChipPrefabRegistrar {
 		}
 
 		foreach (ChipSpec spec in ChipSpecRegistry.AllSpecs) {
-			if (spec.IsVanilla) {
-				continue;
+			if (!spec.IsVanilla) {
+				RegisterCustomPrefab(spec, vanillaSource);
 			}
-
-			int prefabHash = Animator.StringToHash(spec.PrefabName);
-			if (Prefab.Find<ProgrammableChip>(spec.PrefabName) != null) {
-				continue;
-			}
-
-			GameObject customModel = !PrefabRegistryHelper.IsHeadless
-				? AssetPack.LoadModel(spec.BundleAssetCandidates)
-				: null;
-
-			MachineTier tier = GetMachineTier(spec.Tier);
-			float? accentHue = customModel == null ? spec.FallbackAccentHue : null;
-
-			ProgrammableChip cloned = PrefabCloneHelper.CloneAndRegister<ProgrammableChip>(
-				sourceName: ChipSpecRegistry.VanillaIc10PrefabName,
-				prefabName: spec.PrefabName,
-				prefabHash: prefabHash,
-				displayName: spec.DisplayName,
-				targetAccentHue: accentHue,
-				thumbnailName: $"{spec.PrefabName}_Thumb",
-				generatedThumbnail: out _,
-				configure: chip => {
-					if (customModel != null && !PrefabRegistryHelper.IsHeadless) {
-						PrefabMaterialHelper.InstantiateBundleModel(
-							chip,
-							customModel,
-							vanillaSource,
-							eulerCorrection: new Vector3(90f, 0f, 0f),
-							alignToVanillaBounds: true
-						);
-					}
-				},
-				tier: tier,
-				thumbnailViewDir: new Vector3(0.52f, 0.34f, 0.78f),
-				thumbnailRollDeg: -32f,
-				thumbnailSize: 512
-			);
-
-			if (cloned == null) {
-				MoreMicroprocessorsPlugin.Log?.LogWarning($"Failed to clone prefab for {spec.PrefabName}.");
-				continue;
-			}
-
-			MoreMicroprocessorsPlugin.Log?.LogInfo(
-				$"Registered {spec.ShortCode} ({spec.PrefabName}, {spec.MaxLines}L/{spec.MaxBytes}B, {spec.OpsPerTick} ops/tick, {spec.StackSize} stack, {spec.PowerWatts:0}W)"
-					+ (customModel != null ? " [custom bundle model]" : " [tinted placeholder]")
-			);
 		}
 	}
 
-	private static void RegisterRecipes() {
-		DynamicThingRecipeComparable printerRecipes = ElectronicsPrinter.RecipeComparable;
-		if (printerRecipes == null) {
+	/// <summary>
+	/// Clones <paramref name="vanillaSource"/> for a single custom chip specification if not already registered.
+	/// </summary>
+	private static void RegisterCustomPrefab(ChipSpec spec, ProgrammableChip vanillaSource) {
+		int prefabHash = Animator.StringToHash(spec.PrefabName);
+		if (Prefab.Find<ProgrammableChip>(spec.PrefabName) != null) {
 			return;
 		}
 
-		bool anyAdded = false;
-		foreach (ChipSpec spec in ChipSpecRegistry.AllSpecs) {
-			if (spec.IsVanilla) {
-				continue;
-			}
+		GameObject customModel = !PrefabRegistryHelper.IsHeadless
+			? AssetPack.LoadModel(spec.BundleAssetCandidates)
+			: null;
 
-			if (!TryBuildRecipe(spec, out Recipe recipe)) {
-				continue;
-			}
+		MachineTier tier = ChipRecipeRegistrar.GetMachineTier(spec.Tier);
+		float? accentHue = customModel == null ? spec.FallbackAccentHue : null;
 
-			MachineTier tier = GetMachineTier(spec.Tier);
-			if (PrefabRecipeHelper.TryInjectRecipe(printerRecipes, spec.PrefabName, recipe, tier, refreshList: false)) {
-				anyAdded = true;
-			}
+		ProgrammableChip cloned = PrefabCloneHelper.CloneAndRegister<ProgrammableChip>(
+			sourceName: ChipSpecRegistry.VanillaIc10PrefabName,
+			prefabName: spec.PrefabName,
+			prefabHash: prefabHash,
+			displayName: spec.DisplayName,
+			targetAccentHue: accentHue,
+			thumbnailName: $"{spec.PrefabName}_Thumb",
+			generatedThumbnail: out _,
+			configure: chip => ApplyBundleModel(chip, customModel, vanillaSource),
+			tier: tier,
+			thumbnailViewDir: new Vector3(0.52f, 0.34f, 0.78f),
+			thumbnailRollDeg: -32f,
+			thumbnailSize: 512
+		);
+
+		if (cloned == null) {
+			MoreMicroprocessorsPlugin.Log?.LogWarning($"Failed to clone prefab for {spec.PrefabName}.");
+			return;
 		}
 
-		if (anyAdded) {
-			printerRecipes.GenerateRecipieList();
-		}
+		string visualSource = customModel != null ? " [custom model]" : " [tinted placeholder]";
+		MoreMicroprocessorsPlugin.Log?.LogInfo(
+			$"Registered {spec.ShortCode} ({spec.PrefabName}, {spec.MaxLines}L/{spec.MaxBytes}B, {spec.OpsPerTick} ops/tick, {spec.StackSize} stack, {spec.PowerWatts:0}W)"
+				+ visualSource
+		);
 	}
 
-	private static MachineTier GetMachineTier(ChipTier tier) {
-		return tier == ChipTier.High || tier == ChipTier.Ultra
-			? MachineTier.TierTwo
-			: MachineTier.TierOne;
-	}
-
-	private static bool TryBuildRecipe(ChipSpec spec, out Recipe recipe) {
-		if (spec == ChipSpecRegistry.Ic08) {
-			recipe = new Recipe {
-				Time = 20f,
-				Energy = 2000f,
-				Iron = 5f,
-				Copper = 10f,
-				Gold = 5f
-			};
-			return true;
+	/// <summary>
+	/// Instantiates a custom embedded model onto a cloned chip when running on a client with a valid model asset.
+	/// </summary>
+	private static void ApplyBundleModel(ProgrammableChip chip, GameObject customModel, ProgrammableChip vanillaSource) {
+		if (customModel == null || PrefabRegistryHelper.IsHeadless) {
+			return;
 		}
 
-		if (spec == ChipSpecRegistry.Ic8S) {
-			recipe = new Recipe {
-				Time = 45f,
-				Energy = 4500f,
-				Gold = 8f,
-				Steel = 4f,
-				Electrum = 6f,
-				Solder = 2f,
-				Silicon = 4f
-			};
-			return true;
-		}
-
-		if (spec == ChipSpecRegistry.Ic20) {
-			recipe = new Recipe {
-				Time = 60f,
-				Energy = 6000f,
-				Gold = 12f,
-				Electrum = 6f,
-				Constantan = 6f,
-				Silicon = 4f,
-				Solder = 4f
-			};
-			return true;
-		}
-
-		if (spec == ChipSpecRegistry.Ic1S) {
-			recipe = new Recipe {
-				Time = 60f,
-				Energy = 6000f,
-				Gold = 12f,
-				Electrum = 6f,
-				Invar = 6f,
-				Silicon = 4f,
-				Solder = 4f
-			};
-			return true;
-		}
-
-		if (spec == ChipSpecRegistry.Ic2S) {
-			recipe = new Recipe {
-				Time = 80f,
-				Energy = 8000f,
-				Gold = 15f,
-				Electrum = 8f,
-				Inconel = 6f,
-				Astroloy = 4f,
-				Silicon = 6f
-			};
-			return true;
-		}
-
-		if (spec == ChipSpecRegistry.Ic1X) {
-			recipe = new Recipe {
-				Time = 90f,
-				Energy = 10000f,
-				Gold = 15f,
-				Electrum = 8f,
-				Stellite = 6f,
-				Waspaloy = 4f,
-				Silicon = 6f
-			};
-			return true;
-		}
-
-		recipe = default;
-		return false;
+		PrefabMaterialHelper.InstantiateBundleModel(
+			chip,
+			customModel,
+			vanillaSource,
+			eulerCorrection: new Vector3(180f, 0f, 180f),
+			alignToVanillaBounds: true
+		);
 	}
 }

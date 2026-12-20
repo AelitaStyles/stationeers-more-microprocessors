@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aelita Styles
 // SPDX-License-Identifier: MIT
 
+using System.Globalization;
 using System.Text;
 using Stationeers.PrefabKit;
 
@@ -23,6 +24,9 @@ internal static class StationpediaPatches {
 		);
 	}
 
+	/// <summary>
+	/// Builds the full Stationpedia comparison article covering all seven Recatek chip models.
+	/// </summary>
 	private static string BuildComparisonPageText() {
 		StringBuilder sb = new();
 		sb.AppendLine("Recatek's {THING:ItemIntegratedCircuit10} became the off-world automation standard mostly because it was cheap enough to lose to a stray pressure wave. Naturally, Recatek's product division expanded the range in both directions, trading program capacity against execution speed from bare smelted metals up to turbine superalloys.");
@@ -48,9 +52,13 @@ internal static class StationpediaPatches {
 		sb.AppendLine("- <b>Low Power:</b> Use {THING:ItemIntegratedCircuit08} for airlocks, lighting, and simple controllers before smelting alloys.");
 		sb.AppendLine("- <b>Large Scripts:</b> Use {THING:ItemIntegratedCircuit20} or {THING:ItemIntegratedCircuit2S} for station-wide control and deep stacks.");
 		sb.AppendLine("- <b>High Speed:</b> Use {THING:ItemIntegratedCircuit8S}, {THING:ItemIntegratedCircuit1S}, or {THING:ItemIntegratedCircuit1X} (\"IC10 eXtreme\") for fast loops. High-draw chips radiate more heat; cool enclosed server rooms.");
+		sb.AppendLine("- <b>Non-Housing Slots:</b> Wired machines with IC slots add or subtract the chip's wattage delta from their base draw. Battery-powered holders (suits, AIMEe, tablets, toolbelts) scale their 5 W chip drain proportionally to the chip's rated wattage.");
 		return sb.ToString().TrimEnd();
 	}
 
+	/// <summary>
+	/// Appends a formatted summary bullet for a single chip model and its crafting materials.
+	/// </summary>
 	private static void AppendSpecLine(StringBuilder sb, ChipSpec spec, string materials) {
 		sb.Append("- {THING:")
 			.Append(spec.PrefabName)
@@ -59,7 +67,7 @@ internal static class StationpediaPatches {
 			.Append(spec.MaxBytes).Append(" B, ")
 			.Append(spec.OpsPerTick).Append(" ops/tick, ")
 			.Append(spec.StackSize).Append(" stack, ")
-			.AppendFormat("{0:0} W", spec.PowerWatts)
+			.AppendFormat(CultureInfo.InvariantCulture, "{0:0} W", spec.PowerWatts)
 			.Append(" (").Append(materials).AppendLine(")");
 	}
 }

@@ -16,6 +16,12 @@ public static class ChipLimitHelper {
 	public const float VanillaHousingWatts = 50f;
 
 	/// <summary>
+	/// Baseline battery energy (in joules) deducted per 0.5 s tick by vanilla battery-powered
+	/// circuit holders (suits, AIMEe, tablets, toolbelts) running an IC10 (5 W equivalent).
+	/// </summary>
+	public const float VanillaBatteryDrainPerTick = 2.5f;
+
+	/// <summary>
 	/// Counts lines and ASCII byte length of <paramref name="sourceCode"/> using the same
 	/// newline semantics as <c>ProgrammableChip.SetSourceCode</c>.
 	/// </summary>
@@ -86,5 +92,18 @@ public static class ChipLimitHelper {
 		float delta = spec.PowerWatts - VanillaHousingWatts;
 		float adjusted = baseUsedPower + delta;
 		return Math.Max(1f, adjusted);
+	}
+
+	/// <summary>
+	/// Computes per-tick battery drain (in joules) for battery-powered circuit holders,
+	/// scaled proportionally to <paramref name="spec"/>'s wattage relative to the vanilla 50 W IC10.
+	/// </summary>
+	public static float ComputeBatteryDrainPerTick(ChipSpec spec) {
+		if (spec == null) {
+			return VanillaBatteryDrainPerTick;
+		}
+
+		float scaled = VanillaBatteryDrainPerTick * (spec.PowerWatts / VanillaHousingWatts);
+		return Math.Max(0.1f, scaled);
 	}
 }
