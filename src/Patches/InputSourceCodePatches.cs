@@ -3,13 +3,12 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Text;
 using Assets.Scripts;
 using Assets.Scripts.Localization2;
-using Assets.Scripts.Objects;
 using Assets.Scripts.Objects.Electrical;
-using Assets.Scripts.Objects.Items;
 using Assets.Scripts.Objects.Motherboards;
 using Assets.Scripts.UI;
 using Assets.Scripts.Util;
@@ -27,28 +26,36 @@ namespace MoreMicroprocessors;
 /// </summary>
 internal static class InputSourceCodePatches {
 	private static readonly List<EditorLineOfCode> PooledLines = new();
+	private static Transform _poolParent;
 	private static ChipSpec _activeSpec = ChipSpecRegistry.Ic10;
 
 	/// <summary>
-	/// Clears cached pooled editor rows on plugin shutdown or scene reset.
+	/// Clears cached pooled editor rows and the inactive pool container on plugin shutdown or scene reset.
 	/// </summary>
 	public static void ClearSessionState() {
 		foreach (EditorLineOfCode row in PooledLines.Where(r => r != null)) {
 			Object.Destroy(row.gameObject);
 		}
 		PooledLines.Clear();
+		if (_poolParent != null) {
+			Object.Destroy(_poolParent.gameObject);
+			_poolParent = null;
+		}
 		_activeSpec = ChipSpecRegistry.Ic10;
 	}
 
 	/// <summary>
-	/// Returns the active editor's current maximum line count, falling back to the selected chip spec.
+	/// Returns the active editor's current maximum line count, falling back to the selected chip spec
+	/// (or vanilla 128 lines when <c>StationeersIC10Editor</c> owns the editor).
 	/// </summary>
 	internal static int GetActiveMaxLines() {
 		InputSourceCode instance = InputSourceCode.Instance;
 		if (instance != null && instance.LinesOfCode != null && instance.LinesOfCode.Count > 0) {
 			return instance.LinesOfCode.Count;
 		}
-		return _activeSpec?.MaxLines ?? ChipSpecRegistry.Ic10.MaxLines;
+		return Ic10EditorCompat.IsInstalled
+			? InputSourceCode.MAX_LINES
+			: (_activeSpec?.MaxLines ?? ChipSpecRegistry.Ic10.MaxLines);
 	}
 
 	/// <summary>
@@ -68,7 +75,9 @@ internal static class InputSourceCodePatches {
 		/// </summary>
 		[HarmonyPrefix]
 		private static void Prefix() {
-			if (Ic10EditorCompat.IsInstalled || PrefabRegistryHelper.IsHeadless) {
+			if (Ic10EditorCompat.IsInstalled
+				|| PrefabRegistryHelper.IsHeadless
+				|| InputSourceCode.InputState != InputPanelState.None) {
 				return;
 			}
 
@@ -100,25 +109,27 @@ internal static class InputSourceCodePatches {
 		}
 
 		/// <summary>
-		/// Expands or shrinks the editor's visible line rows to <paramref name="targetLines"/> using a local pool.
+		/// Expands or shrinks the editor's visible line rows to <paramref name="targetLines"/> using an isolated pool.
 		/// </summary>
 		private static void ResizeEditorLines(InputSourceCode editor, int targetLines) {
 			if (editor == null || editor.LinesOfCode == null || editor.LineOfCodePrefab == null || editor.LineParent == null) {
 				return;
 			}
 
-			PruneDestroyedPooledLines();
+			PruneDestroyedPooledLines(editor);
 			ExpandEditorLines(editor, targetLines);
 			ShrinkEditorLines(editor, targetLines);
+			InputSourceCode.SortLines();
 			EnsureCurrentLineValid(editor);
 		}
 
 		/// <summary>
-		/// Removes any destroyed Unity objects from the local editor row pool.
+		/// Removes any destroyed or foreign-editor Unity objects from the local editor row pool.
 		/// </summary>
-		private static void PruneDestroyedPooledLines() {
+		private static void PruneDestroyedPooledLines(InputSourceCode editor) {
 			for (int i = PooledLines.Count - 1; i >= 0; i--) {
-				if (PooledLines[i] == null) {
+				EditorLineOfCode row = PooledLines[i];
+				if (row == null || row.Parent != editor) {
 					PooledLines.RemoveAt(i);
 				}
 			}
@@ -131,9 +142,11 @@ internal static class InputSourceCodePatches {
 			while (editor.LinesOfCode.Count < targetLines) {
 				int index = editor.LinesOfCode.Count;
 				EditorLineOfCode row = AcquireOrCreateLine(editor);
-				row.LineNumber.text = $"{index}.";
+				if (row.LineNumber != null) {
+					row.LineNumber.text = $"{index}.";
+				}
 				row.name = $"~LineOfCode_{index}";
-				row.InputField.text = string.Empty;
+				ClearLineText(row);
 				editor.LinesOfCode.Add(row);
 			}
 		}
@@ -146,6 +159,8 @@ internal static class InputSourceCodePatches {
 				int last = PooledLines.Count - 1;
 				EditorLineOfCode pooled = PooledLines[last];
 				PooledLines.RemoveAt(last);
+				// Reparent back into LineParent so EditorLineOfCode.GetIndex() (GetSiblingIndex) stays exact.
+				pooled.RectTransform.SetParent(editor.LineParent, worldPositionStays: false);
 				pooled.gameObject.SetActive(true);
 				pooled.RectTransform.SetAsLastSibling();
 				return pooled;
@@ -153,7 +168,7 @@ internal static class InputSourceCodePatches {
 
 			EditorLineOfCode row = Object.Instantiate(editor.LineOfCodePrefab, editor.LineParent);
 			row.Parent = editor;
-			TMP_InputField inputField = row.GetComponent<TMP_InputField>();
+			TMP_InputField inputField = row.InputField != null ? row.InputField : row.GetComponent<TMP_InputField>();
 			if (inputField != null) {
 				inputField.characterLimit = InputSourceCode.LINE_LENGTH_LIMIT;
 			}
@@ -161,19 +176,56 @@ internal static class InputSourceCodePatches {
 		}
 
 		/// <summary>
-		/// Moves surplus rows past <paramref name="targetLines"/> into the inactive pool.
+		/// Moves surplus rows past <paramref name="targetLines"/> out of <see cref="InputSourceCode.LineParent"/>
+		/// into an inactive pool container so <see cref="EditorLineOfCode.GetIndex"/> never counts pooled rows.
 		/// </summary>
 		private static void ShrinkEditorLines(InputSourceCode editor, int targetLines) {
+			if (editor.LinesOfCode.Count <= targetLines) {
+				return;
+			}
+
+			Transform pool = EnsurePoolParent(editor);
 			while (editor.LinesOfCode.Count > targetLines) {
 				int last = editor.LinesOfCode.Count - 1;
 				EditorLineOfCode row = editor.LinesOfCode[last];
 				editor.LinesOfCode.RemoveAt(last);
 				if (row != null) {
-					row.InputField.text = string.Empty;
+					ClearLineText(row);
 					row.gameObject.SetActive(false);
+					row.RectTransform.SetParent(pool, worldPositionStays: false);
 					PooledLines.Add(row);
 				}
 			}
+		}
+
+		/// <summary>
+		/// Clears a row's text fields without triggering <c>onValueChanged</c> reformat and file-size cascades.
+		/// </summary>
+		private static void ClearLineText(EditorLineOfCode row) {
+			if (row.InputField != null) {
+				row.InputField.SetTextWithoutNotify(string.Empty);
+			}
+			if (row.InputText != null) {
+				row.InputText.text = string.Empty;
+			}
+			if (row.FormattedText != null) {
+				row.FormattedText.text = string.Empty;
+			}
+		}
+
+		/// <summary>
+		/// Ensures an inactive container exists outside <see cref="InputSourceCode.LineParent"/> for pooled rows.
+		/// </summary>
+		private static Transform EnsurePoolParent(InputSourceCode editor) {
+			if (_poolParent != null && _poolParent.parent == editor.transform) {
+				return _poolParent;
+			}
+
+			GameObject container = new("MoreMicroprocessors_LinePool");
+			container.SetActive(false);
+			container.transform.SetParent(editor.transform, worldPositionStays: false);
+			_poolParent = container.transform;
+			return _poolParent;
 		}
 
 		/// <summary>
@@ -211,7 +263,7 @@ internal static class InputSourceCodePatches {
 		}
 
 		/// <summary>
-		/// Joins non-null editor lines, applies ASCII parsing, and clamps the resulting text to <paramref name="maxBytes"/>.
+		/// Joins non-null editor lines, applies ASCII parsing, trims trailing blank lines, and clamps to <paramref name="maxBytes"/>.
 		/// </summary>
 		private static string BuildClampedSource(List<EditorLineOfCode> lines, int maxBytes) {
 			StringBuilder sb = new();
@@ -222,11 +274,11 @@ internal static class InputSourceCodePatches {
 				sb.AppendLine(AsciiString.ParseLine(item.InputField.text, InputSourceCode.LINE_LENGTH_LIMIT));
 			}
 
-			string text = sb.ToString();
+			string text = sb.ToString().TrimEnd();
 			if (text.Length > maxBytes) {
-				text = text.Substring(0, maxBytes);
+				text = text.Substring(0, maxBytes).TrimEnd();
 			}
-			return text.TrimEnd();
+			return text;
 		}
 	}
 
@@ -262,23 +314,47 @@ internal static class InputSourceCodePatches {
 	}
 
 	/// <summary>
-	/// Replaces the hardcoded 127 last-line index in <see cref="InputSourceCode.HandleInput"/> with a dynamic lookup.
+	/// Replaces the hardcoded 127 last-line indices in <see cref="InputSourceCode.HandleInput"/> with a dynamic lookup
+	/// while leaving <c>Input.GetKeyDown(KeyCode.Delete)</c> (which also encodes 127) untouched.
 	/// </summary>
 	[HarmonyPatch(typeof(InputSourceCode), nameof(InputSourceCode.HandleInput))]
 	private static class HandleInputTranspiler {
+		private static readonly MethodInfo GetKeyDownMethod =
+			AccessTools.Method(typeof(Input), nameof(Input.GetKeyDown), new[] { typeof(KeyCode) });
+
 		/// <summary>
-		/// Rewrites constant <c>127</c> loads to call <see cref="GetActiveLastLineIndex"/>.
+		/// Rewrites line-index constant <c>127</c> loads to call <see cref="GetActiveLastLineIndex"/>,
+		/// skipping the <see cref="KeyCode.Delete"/> argument passed to <see cref="Input.GetKeyDown(KeyCode)"/>.
 		/// </summary>
 		[HarmonyTranspiler]
 		private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) {
-			var getLastIndex = AccessTools.Method(typeof(InputSourceCodePatches), nameof(GetActiveLastLineIndex));
-			foreach (CodeInstruction code in instructions) {
-				if (code.LoadsConstant(127)) {
-					code.opcode = OpCodes.Call;
-					code.operand = getLastIndex;
+			MethodInfo getLastIndex = AccessTools.Method(typeof(InputSourceCodePatches), nameof(GetActiveLastLineIndex));
+			List<CodeInstruction> list = new(instructions);
+			int replaced = 0;
+
+			for (int i = 0; i < list.Count; i++) {
+				CodeInstruction next = i + 1 < list.Count ? list[i + 1] : null;
+				if (list[i].LoadsConstant(127) && !IsGetKeyDownCall(next)) {
+					list[i].opcode = OpCodes.Call;
+					list[i].operand = getLastIndex;
+					replaced++;
 				}
-				yield return code;
 			}
+
+			if (replaced != 2) {
+				MoreMicroprocessorsPlugin.Log?.LogWarning(
+					$"InputSourceCode.HandleInput transpiler replaced {replaced} last-line constant(s) (expected 2)."
+				);
+			}
+
+			return list;
+		}
+
+		/// <summary>Returns <c>true</c> when <paramref name="instruction"/> calls <see cref="Input.GetKeyDown(KeyCode)"/>.</summary>
+		private static bool IsGetKeyDownCall(CodeInstruction instruction) {
+			return instruction != null
+				&& (instruction.opcode == OpCodes.Call || instruction.opcode == OpCodes.Callvirt)
+				&& Equals(instruction.operand, GetKeyDownMethod);
 		}
 	}
 
@@ -292,14 +368,25 @@ internal static class InputSourceCodePatches {
 		/// </summary>
 		[HarmonyTranspiler]
 		private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) {
-			var getMaxLines = AccessTools.Method(typeof(InputSourceCodePatches), nameof(GetActiveMaxLines));
-			foreach (CodeInstruction code in instructions) {
-				if (code.LoadsConstant(128)) {
-					code.opcode = OpCodes.Call;
-					code.operand = getMaxLines;
+			MethodInfo getMaxLines = AccessTools.Method(typeof(InputSourceCodePatches), nameof(GetActiveMaxLines));
+			List<CodeInstruction> list = new(instructions);
+			int replaced = 0;
+
+			for (int i = 0; i < list.Count; i++) {
+				if (list[i].LoadsConstant(128)) {
+					list[i].opcode = OpCodes.Call;
+					list[i].operand = getMaxLines;
+					replaced++;
 				}
-				yield return code;
 			}
+
+			if (replaced != 1) {
+				MoreMicroprocessorsPlugin.Log?.LogWarning(
+					$"InputSourceCode.RemoveLine transpiler replaced {replaced} line-limit constant(s) (expected 1)."
+				);
+			}
+
+			return list;
 		}
 	}
 }

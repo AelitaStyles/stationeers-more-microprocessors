@@ -4,6 +4,7 @@
 using Assets.Scripts.Objects;
 using Assets.Scripts.Objects.Electrical;
 using Assets.Scripts.Util;
+using HarmonyLib;
 using Reagents;
 using Stationeers.PrefabKit;
 
@@ -11,17 +12,35 @@ namespace MoreMicroprocessors;
 
 /// <summary>
 /// Constructs and injects Tier 1 and Tier 2 Electronics Printer recipes for all custom microprocessors.
+/// Hooks <see cref="DynamicThingRecipeComparable.GenerateRecipieList"/> so custom recipes are captured in
+/// <c>_initialAllRecipes</c> and survive <c>RecoverRecipe</c> resets.
 /// </summary>
+[HarmonyPatch(typeof(DynamicThingRecipeComparable), nameof(DynamicThingRecipeComparable.GenerateRecipieList))]
 internal static class ChipRecipeRegistrar {
 	/// <summary>
-	/// Injects Tier 1 and Tier 2 Electronics Printer recipes for all custom chips.
+	/// Injects missing chip recipes right before the Electronics Printer rebuilds its recipe list.
+	/// </summary>
+	[HarmonyPrefix]
+	private static void GenerateRecipieListPrefix(DynamicThingRecipeComparable __instance) {
+		if (__instance != null && __instance == ElectronicsPrinter.RecipeComparable) {
+			InjectMissingRecipes(__instance);
+		}
+	}
+
+	/// <summary>
+	/// Injects Tier 1 and Tier 2 Electronics Printer recipes for all custom chips and refreshes the list if any were added.
 	/// </summary>
 	public static void RegisterRecipes() {
 		DynamicThingRecipeComparable printerRecipes = ElectronicsPrinter.RecipeComparable;
-		if (printerRecipes == null) {
-			return;
+		if (printerRecipes != null && InjectMissingRecipes(printerRecipes)) {
+			printerRecipes.GenerateRecipieList();
 		}
+	}
 
+	/// <summary>
+	/// Injects any missing custom chip recipes into <paramref name="printerRecipes"/> without rebuilding the list.
+	/// </summary>
+	private static bool InjectMissingRecipes(DynamicThingRecipeComparable printerRecipes) {
 		bool anyAdded = false;
 		foreach (ChipSpec spec in ChipSpecRegistry.AllSpecs) {
 			if (spec.IsVanilla || !TryBuildRecipe(spec, out Recipe recipe)) {
@@ -34,9 +53,7 @@ internal static class ChipRecipeRegistrar {
 			}
 		}
 
-		if (anyAdded) {
-			printerRecipes.GenerateRecipieList();
-		}
+		return anyAdded;
 	}
 
 	/// <summary>

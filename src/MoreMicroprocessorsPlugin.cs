@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 using System;
-using System.Globalization;
 using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
 using LaunchPadBooster;
 using LaunchPadBooster.Networking;
 using Stationeers.ModKit;
+using Stationeers.PrefabKit;
 using StationeersMods.Interface;
 using ThisAssembly;
 
@@ -20,14 +20,31 @@ namespace MoreMicroprocessors;
 [StationeersMod(PluginGuid, PluginName, PluginVersion)]
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 public sealed class MoreMicroprocessorsPlugin : BaseUnityPlugin {
+	/// <summary>Unique BepInEx / LaunchPad plugin GUID.</summary>
 	public const string PluginGuid = ModInfo.AssemblyGuid;
+
+	/// <summary>Human-readable mod name.</summary>
 	public const string PluginName = ModInfo.AssemblyName;
+
+	/// <summary>Semantic version string stamped from git tags.</summary>
 	public const string PluginVersion = ModInfo.Version;
+
+	/// <summary>Full git-describe version string including commit hash and dirty state.</summary>
 	public const string PluginVersionGit = ModInfo.VersionGit;
+
+	/// <summary>ISO-8601 local build timestamp.</summary>
 	public static readonly string PluginBuildTime = ThingLifetime.FormatLocalBuildTime(ModInfo.BuiltTime);
+
+	/// <summary>BepInEx log source bound during <see cref="Awake"/>.</summary>
 	internal static ManualLogSource Log { get; private set; }
+
+	/// <summary>LaunchPadBooster mod handle declaring multiplayer requirements.</summary>
 	internal static Mod BoosterMod { get; private set; }
+
+	/// <summary>Harmony instance owning this mod's patches.</summary>
 	internal static Harmony HarmonyInstance { get; private set; }
+
+	/// <summary>Registry of world, prefab, and shutdown lifecycle callbacks.</summary>
 	internal static ModLifecycle Lifecycle { get; } = new();
 
 	/// <summary>
@@ -49,6 +66,9 @@ public sealed class MoreMicroprocessorsPlugin : BaseUnityPlugin {
 
 			Lifecycle.Clear();
 			Lifecycle.OnPrefabsLoaded(ChipPrefabRegistrar.Register);
+			Lifecycle.OnBeforePopulateInputPrefabs(ChipPrefabRegistrar.Register);
+			Lifecycle.OnInputPrefabsPopulated(PrefabThumbnailRenderer.SyncAllInputPrefabsThumbnails);
+			Lifecycle.OnBeforeStationpediaInitialize(ChipPrefabRegistrar.Register);
 			Lifecycle.OnAfterLoadDataFiles(ChipPrefabRegistrar.EnsureRecipesRegistered);
 			Lifecycle.OnClearWorld(ProgrammableChipPatches.ClearSessionState);
 			Lifecycle.OnClearWorld(InputSourceCodePatches.ClearSessionState);

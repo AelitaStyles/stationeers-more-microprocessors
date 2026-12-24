@@ -6,7 +6,7 @@
 	<ModID />
 	<Name>More Microprocessors</Name>
 	<Author>Snowy</Author>
-	<Version>1.1.0</Version>
+	<Version>1.1.1</Version>
 	<Description>[h1]More Microprocessors[/h1]
 
 		Adds six new programmable microprocessors alongside a rebalanced IC10, trading code space against execution speed from early-game ingots to late-game superalloys.

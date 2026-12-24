@@ -6,7 +6,6 @@ using System.Collections.Concurrent;
 using Assets.Scripts.Objects;
 using Assets.Scripts.Objects.Electrical;
 using HarmonyLib;
-using UnityEngine;
 
 namespace MoreMicroprocessors;
 
@@ -15,6 +14,7 @@ namespace MoreMicroprocessors;
 /// per-model execution speed, over-limit source rejection, and clear error tooltips.
 /// </summary>
 internal static class ProgrammableChipPatches {
+	// _Stack is a readonly field on ProgrammableChip, so FieldRefAccess is required to resize it cleanly.
 	private static readonly AccessTools.FieldRef<ProgrammableChip, double[]> StackFieldRef =
 		AccessTools.FieldRefAccess<ProgrammableChip, double[]>("_Stack");
 
@@ -49,6 +49,21 @@ internal static class ProgrammableChipPatches {
 			Array.Copy(stack, resized, copyLen);
 		}
 		stack = resized;
+	}
+
+	/// <summary>
+	/// Looks up a stored over-limit diagnostic message for <paramref name="chip"/> when a compilation error is active.
+	/// </summary>
+	private static bool TryGetActiveLimitError(ProgrammableChip chip, out string message) {
+		if (chip != null
+			&& chip.CompilationError
+			&& LimitErrorMessages.TryGetValue(chip.ReferenceId, out message)
+			&& !string.IsNullOrEmpty(message)) {
+			return true;
+		}
+
+		message = null;
+		return false;
 	}
 
 	/// <summary>
@@ -130,19 +145,25 @@ internal static class ProgrammableChipPatches {
 			}
 
 			string text = sourceCode ?? string.Empty;
-			if (ChipLimitHelper.FitsWithinLimits(text, spec, out _, out _, out string errorMessage)) {
+			if (ChipLimitHelper.FitsWithinLimits(text, spec, out int lineCount, out _, out string errorMessage)) {
 				LimitErrorMessages.TryRemove(__instance.ReferenceId, out _);
 				return true;
 			}
 
-			RejectOversizedSource(__instance, spec, text, errorMessage);
+			RejectOversizedSource(__instance, spec, text, lineCount, errorMessage);
 			return false;
 		}
 
 		/// <summary>
 		/// Marks the chip with a <c>PayloadOverflow</c> compile error while preserving raw source code for re-import.
 		/// </summary>
-		private static void RejectOversizedSource(ProgrammableChip chip, ChipSpec spec, string text, string errorMessage) {
+		private static void RejectOversizedSource(
+			ProgrammableChip chip,
+			ChipSpec spec,
+			string text,
+			int lineCount,
+			string errorMessage
+		) {
 			chip._LinesOfCode.Clear();
 			chip._Aliases.Clear();
 			chip._Defines.Clear();
@@ -155,7 +176,7 @@ internal static class ProgrammableChipPatches {
 				chip._Registers[chip._StackPointerIndex] = 0.0;
 			}
 			chip.SourceCode = new AsciiString(text);
-			chip.CompileErrorLineNumber = (ushort)Math.Min(spec.MaxLines, ushort.MaxValue);
+			chip.CompileErrorLineNumber = ChipLimitHelper.ComputeOverflowErrorLine(lineCount, spec);
 			chip.CompileErrorType = ProgrammableChipException.ICExceptionType.PayloadOverflow;
 			if (chip.CircuitHousing != null
 				&& (chip.CircuitHousing is not UnityEngine.Object housingObj || housingObj != null)) {
@@ -169,7 +190,7 @@ internal static class ProgrammableChipPatches {
 	}
 
 	/// <summary>
-	/// Appends detailed line/byte limit failure messages to the chip's hover tooltip.
+	/// Appends detailed line/byte limit failure messages to the housing interaction tooltip.
 	/// </summary>
 	[HarmonyPatch(typeof(ProgrammableChip), nameof(ProgrammableChip.AppendErrorsToActionInstance))]
 	private static class AppendErrorsPatch {
@@ -178,12 +199,25 @@ internal static class ProgrammableChipPatches {
 		/// </summary>
 		[HarmonyPostfix]
 		private static void Postfix(ProgrammableChip __instance, Thing.DelayedActionInstance actionInstance) {
-			if (actionInstance == null || !__instance.CompilationError) {
-				return;
-			}
-
-			if (LimitErrorMessages.TryGetValue(__instance.ReferenceId, out string message) && !string.IsNullOrEmpty(message)) {
+			if (actionInstance != null && TryGetActiveLimitError(__instance, out string message)) {
 				actionInstance.AppendStateMessage(message);
+			}
+		}
+	}
+
+	/// <summary>
+	/// Appends detailed line/byte limit failure messages to passive and inventory tooltips
+	/// (held chips, suits, tablets, and toolbelts).
+	/// </summary>
+	[HarmonyPatch(typeof(ProgrammableChip), nameof(ProgrammableChip.GetErrorCode))]
+	private static class GetErrorCodePatch {
+		/// <summary>
+		/// Appends the stored over-limit message after vanilla's error code line when present.
+		/// </summary>
+		[HarmonyPostfix]
+		private static void Postfix(ProgrammableChip __instance, ref string __result) {
+			if (TryGetActiveLimitError(__instance, out string message)) {
+				__result = string.IsNullOrEmpty(__result) ? message + "\n" : __result + message + "\n";
 			}
 		}
 	}

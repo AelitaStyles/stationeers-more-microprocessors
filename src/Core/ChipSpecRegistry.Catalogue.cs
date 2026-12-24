@@ -10,8 +10,10 @@ namespace MoreMicroprocessors;
 /// Pure C# specification catalogue for all programmable microprocessors (shared with unit tests).
 /// </summary>
 public static partial class ChipSpecRegistry {
+	/// <summary>Vanilla IC10 prefab name cloned as the base for custom microprocessors.</summary>
 	public const string VanillaIc10PrefabName = "ItemIntegratedCircuit10";
 
+	/// <summary>Low-tier budget controller (256 lines, 8 KB, 128 ops/tick, 256 stack, 35 W).</summary>
 	public static readonly ChipSpec Ic08 = new(
 		prefabName: "ItemIntegratedCircuit08",
 		shortCode: "IC08",
@@ -25,9 +27,10 @@ public static partial class ChipSpecRegistry {
 		stackSize: 256,
 		powerWatts: 35f,
 		fallbackAccentHue: 0.08f, // Warm copper/amber
-		bundleAssetCandidates: new[] { "IC08", "ItemIntegratedCircuit08", "ic08" }
+		bundleAssetCandidates: new[] { "ItemIntegratedCircuit08", "IC08" }
 	);
 
+	/// <summary>Rebalanced vanilla IC10 workhorse (512 lines, 16 KB, 128 ops/tick, 512 stack, 50 W).</summary>
 	public static readonly ChipSpec Ic10 = new(
 		prefabName: VanillaIc10PrefabName,
 		shortCode: "IC10",
@@ -44,6 +47,7 @@ public static partial class ChipSpecRegistry {
 		bundleAssetCandidates: Array.Empty<string>()
 	);
 
+	/// <summary>Overclocked Tier 1 controller (256 lines, 8 KB, 256 ops/tick, 512 stack, 75 W).</summary>
 	public static readonly ChipSpec Ic8S = new(
 		prefabName: "ItemIntegratedCircuit8S",
 		shortCode: "IC8S",
@@ -57,9 +61,10 @@ public static partial class ChipSpecRegistry {
 		stackSize: 512,
 		powerWatts: 75f,
 		fallbackAccentHue: 0.16f, // Gold/yellow
-		bundleAssetCandidates: new[] { "IC8S", "ItemIntegratedCircuit8S", "ic8s" }
+		bundleAssetCandidates: new[] { "ItemIntegratedCircuit8S", "IC8S" }
 	);
 
+	/// <summary>Extended-memory Tier 2 controller (1024 lines, 32 KB, 128 ops/tick, 1024 stack, 75 W).</summary>
 	public static readonly ChipSpec Ic20 = new(
 		prefabName: "ItemIntegratedCircuit20",
 		shortCode: "IC20",
@@ -73,9 +78,10 @@ public static partial class ChipSpecRegistry {
 		stackSize: 1024,
 		powerWatts: 75f,
 		fallbackAccentHue: 0.56f, // Cobalt blue
-		bundleAssetCandidates: new[] { "IC20", "ItemIntegratedCircuit20", "ic20" }
+		bundleAssetCandidates: new[] { "ItemIntegratedCircuit20", "IC20" }
 	);
 
+	/// <summary>High-speed Tier 2 IC10 variant (512 lines, 16 KB, 256 ops/tick, 1024 stack, 110 W).</summary>
 	public static readonly ChipSpec Ic1S = new(
 		prefabName: "ItemIntegratedCircuit1S",
 		shortCode: "IC1S",
@@ -89,9 +95,10 @@ public static partial class ChipSpecRegistry {
 		stackSize: 1024,
 		powerWatts: 110f,
 		fallbackAccentHue: 0.46f, // Cyan/teal
-		bundleAssetCandidates: new[] { "IC1S", "ItemIntegratedCircuit1S", "ic1s" }
+		bundleAssetCandidates: new[] { "ItemIntegratedCircuit1S", "IC1S" }
 	);
 
+	/// <summary>Superalloy flagship controller (1024 lines, 32 KB, 256 ops/tick, 2048 stack, 150 W).</summary>
 	public static readonly ChipSpec Ic2S = new(
 		prefabName: "ItemIntegratedCircuit2S",
 		shortCode: "IC2S",
@@ -105,9 +112,10 @@ public static partial class ChipSpecRegistry {
 		stackSize: 2048,
 		powerWatts: 150f,
 		fallbackAccentHue: 0.78f, // Violet/purple
-		bundleAssetCandidates: new[] { "IC2S", "ItemIntegratedCircuit2S", "ic2s" }
+		bundleAssetCandidates: new[] { "ItemIntegratedCircuit2S", "IC2S" }
 	);
 
+	/// <summary>Quadruple-speed superalloy die (512 lines, 16 KB, 512 ops/tick, 2048 stack, 220 W).</summary>
 	public static readonly ChipSpec Ic1X = new(
 		prefabName: "ItemIntegratedCircuit1X",
 		shortCode: "IC1X",
@@ -121,7 +129,7 @@ public static partial class ChipSpecRegistry {
 		stackSize: 2048,
 		powerWatts: 220f,
 		fallbackAccentHue: 0.96f, // Crimson/red
-		bundleAssetCandidates: new[] { "IC1X", "ItemIntegratedCircuit1X", "ic1x" }
+		bundleAssetCandidates: new[] { "ItemIntegratedCircuit1X", "IC1X" }
 	);
 
 	/// <summary>

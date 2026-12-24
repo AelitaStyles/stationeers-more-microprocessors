@@ -85,11 +85,15 @@ public static class ChipLimitHelper {
 	/// relative to the vanilla 50 W IC10 baseline.
 	/// </summary>
 	public static float ComputeAdjustedPower(float baseUsedPower, ChipSpec spec) {
-		if (baseUsedPower <= 0f || spec == null) {
+		if (baseUsedPower <= 0f || spec == null || spec.IsVanilla) {
 			return baseUsedPower;
 		}
 
 		float delta = spec.PowerWatts - VanillaHousingWatts;
+		if (Math.Abs(delta) < 1e-6f) {
+			return baseUsedPower;
+		}
+
 		float adjusted = baseUsedPower + delta;
 		return Math.Max(1f, adjusted);
 	}
@@ -105,5 +109,34 @@ public static class ChipLimitHelper {
 
 		float scaled = VanillaBatteryDrainPerTick * (spec.PowerWatts / VanillaHousingWatts);
 		return Math.Max(0.1f, scaled);
+	}
+
+	/// <summary>
+	/// Replaces vanilla's flat 2.5 J tick deduction with <paramref name="targetDrain"/> while preserving
+	/// any concurrent charge changes applied during execution.
+	/// </summary>
+	public static float ComputePostTickBatteryCharge(float chargeBefore, float chargeAfterVanilla, float targetDrain) {
+		if (float.IsNaN(chargeBefore) || chargeAfterVanilla >= chargeBefore) {
+			return chargeAfterVanilla;
+		}
+
+		float actualVanillaDrain = Math.Min(chargeBefore, VanillaBatteryDrainPerTick);
+		float adjustment = targetDrain - actualVanillaDrain;
+		return Math.Max(0f, chargeAfterVanilla - adjustment);
+	}
+
+	/// <summary>
+	/// Computes the 0-based compile error line index reported when <paramref name="lineCount"/>
+	/// or byte length exceeds <paramref name="spec"/>'s budget.
+	/// </summary>
+	public static ushort ComputeOverflowErrorLine(int lineCount, ChipSpec spec) {
+		if (spec == null) {
+			return 0;
+		}
+
+		int offendingLine = lineCount > spec.MaxLines
+			? spec.MaxLines
+			: Math.Max(0, lineCount - 1);
+		return (ushort)Math.Min(offendingLine, ushort.MaxValue);
 	}
 }

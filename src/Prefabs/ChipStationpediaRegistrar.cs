@@ -10,7 +10,7 @@ namespace MoreMicroprocessors;
 /// <summary>
 /// Registers the Recatek Microprocessors comparison guide via <see cref="PrefabStationpedia"/>.
 /// </summary>
-internal static class StationpediaPatches {
+internal static class ChipStationpediaRegistrar {
 	/// <summary>
 	/// Registers the Recatek Microprocessors Stationpedia guide page.
 	/// </summary>

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using Assets.Scripts.Objects;
 using Assets.Scripts.Objects.Clothing;
 using Assets.Scripts.Objects.Electrical;
@@ -16,33 +18,105 @@ namespace MoreMicroprocessors;
 /// (suits, AIMEe, tablets, and toolbelts) proportionally to the installed microprocessor's wattage.
 /// </summary>
 internal static class BatteryPowerDrawPatches {
+	private static readonly Type[] TargetTypes = {
+		typeof(SuitBase),
+		typeof(AdvancedSuit),
+		typeof(RobotMining),
+		typeof(AdvancedTablet),
+		typeof(SurvivalToolbelt)
+	};
+
 	/// <summary>
-	/// Captures the holder's current battery charge before vanilla <c>Execute()</c> runs,
-	/// returning <see cref="float.NaN"/> when no custom-wattage chip or battery is present.
+	/// Pre-tick battery charge and target drain carried from a holder's <c>Execute</c> prefix to its postfix.
 	/// </summary>
-	internal static float CapturePreTickCharge(ICircuitHolder holder, BatteryCell battery) {
-		if (battery == null || !TryGetScaledDrain(holder, out _)) {
-			return float.NaN;
+	internal readonly struct BatteryTickState {
+		/// <summary>Sentinel state indicating no battery adjustment is needed for the tick.</summary>
+		public static readonly BatteryTickState Inactive = new(float.NaN, 0f);
+
+		/// <summary>Battery charge captured immediately before vanilla <c>Execute()</c> ran.</summary>
+		public readonly float ChargeBefore;
+
+		/// <summary>Scaled per-tick battery drain (in joules) for the installed custom chip.</summary>
+		public readonly float TargetDrain;
+
+		/// <summary>Creates a captured battery tick state.</summary>
+		public BatteryTickState(float chargeBefore, float targetDrain) {
+			ChargeBefore = chargeBefore;
+			TargetDrain = targetDrain;
 		}
 
-		return battery.PowerStored;
+		/// <summary><c>true</c> when a valid pre-tick charge and custom chip drain were captured.</summary>
+		public bool IsActive => !float.IsNaN(ChargeBefore);
 	}
 
 	/// <summary>
-	/// Adjusts the holder's battery charge after vanilla <c>Execute()</c> deducts its flat 2.5 J,
-	/// replacing that deduction with the chip's proportionally scaled drain.
+	/// Harmony patch targeting <c>Execute()</c> across all portable battery-powered <see cref="ICircuitHolder"/> types.
 	/// </summary>
-	internal static void ApplyScaledBatteryDrain(ICircuitHolder holder, BatteryCell battery, float chargeBefore) {
-		if (float.IsNaN(chargeBefore) || battery == null) {
+	[HarmonyPatch]
+	private static class ExecutePatch {
+		/// <summary>
+		/// Resolves <c>Execute()</c> on every portable <see cref="ICircuitHolder"/> that deducts
+		/// battery energy per simulation tick.
+		/// </summary>
+		[HarmonyTargetMethods]
+		private static IEnumerable<MethodBase> TargetMethods() {
+			foreach (Type type in TargetTypes) {
+				MethodInfo method = AccessTools.DeclaredMethod(type, nameof(ICircuitHolder.Execute), Type.EmptyTypes);
+				if (method != null) {
+					yield return method;
+				}
+			}
+		}
+
+		/// <summary>Snapshots battery charge and chip drain before vanilla <c>Execute()</c> runs.</summary>
+		[HarmonyPrefix]
+		private static void Prefix(object __instance, out BatteryTickState __state) {
+			__state = __instance is ICircuitHolder holder && __instance is IBatteryPowered powered
+				? CapturePreTickState(holder, GetBatteryFromSlot(powered.BatterySlot))
+				: BatteryTickState.Inactive;
+		}
+
+		/// <summary>Replaces vanilla's flat 2.5 J deduction with the chip's proportionally scaled drain.</summary>
+		[HarmonyPostfix]
+		private static void Postfix(object __instance, BatteryTickState __state) {
+			if (__instance is IBatteryPowered powered) {
+				ApplyScaledBatteryDrain(GetBatteryFromSlot(powered.BatterySlot), __state);
+			}
+		}
+
+		/// <summary>
+		/// Safely resolves the battery occupant from <paramref name="slot"/> without throwing when the slot is null.
+		/// </summary>
+		private static BatteryCell GetBatteryFromSlot(Slot slot) =>
+			slot != null ? slot.Get() as BatteryCell : null;
+	}
+
+	/// <summary>
+	/// Captures the holder's battery charge and scaled chip drain before vanilla <c>Execute()</c> runs,
+	/// returning <see cref="BatteryTickState.Inactive"/> when no custom-wattage chip or battery is present.
+	/// </summary>
+	internal static BatteryTickState CapturePreTickState(ICircuitHolder holder, BatteryCell battery) {
+		if (!battery.IsAlive() || !TryGetScaledDrain(holder, out float targetDrain)) {
+			return BatteryTickState.Inactive;
+		}
+
+		return new BatteryTickState(battery.PowerStored, targetDrain);
+	}
+
+	/// <summary>
+	/// Replaces vanilla's flat 2.5 J deduction with the chip's proportionally scaled drain
+	/// once <c>Execute()</c> completes, preserving any concurrent charge changes.
+	/// </summary>
+	internal static void ApplyScaledBatteryDrain(BatteryCell battery, BatteryTickState state) {
+		if (!state.IsActive || !battery.IsAlive()) {
 			return;
 		}
 
-		// Only adjust when vanilla Execute() actually ran and deducted energy this tick.
-		if (battery.PowerStored >= chargeBefore || !TryGetScaledDrain(holder, out float targetDrain)) {
-			return;
+		float after = battery.PowerStored;
+		float adjusted = ChipLimitHelper.ComputePostTickBatteryCharge(state.ChargeBefore, after, state.TargetDrain);
+		if (Math.Abs(adjusted - after) > 1e-6f) {
+			battery.PowerStored = adjusted;
 		}
-
-		battery.PowerStored = Math.Max(0f, chargeBefore - targetDrain);
 	}
 
 	/// <summary>
@@ -58,95 +132,5 @@ internal static class BatteryPowerDrawPatches {
 
 		targetDrain = ChipLimitHelper.VanillaBatteryDrainPerTick;
 		return false;
-	}
-
-	/// <summary>
-	/// Scales chip battery drain inside standard spacesuits (<see cref="SuitBase"/>).
-	/// </summary>
-	[HarmonyPatch(typeof(SuitBase), nameof(SuitBase.Execute))]
-	internal static class SuitBaseExecutePatch {
-		/// <summary>Snapshots battery charge before vanilla execution.</summary>
-		[HarmonyPrefix]
-		private static void Prefix(SuitBase __instance, out float __state) {
-			__state = CapturePreTickCharge(__instance, __instance.Battery);
-		}
-
-		/// <summary>Replaces the vanilla 2.5 J deduction with the chip's scaled drain.</summary>
-		[HarmonyPostfix]
-		private static void Postfix(SuitBase __instance, float __state) {
-			ApplyScaledBatteryDrain(__instance, __instance.Battery, __state);
-		}
-	}
-
-	/// <summary>
-	/// Scales chip battery drain inside hardsuits (<see cref="AdvancedSuit"/>), which define their own <c>Execute</c>.
-	/// </summary>
-	[HarmonyPatch(typeof(AdvancedSuit), nameof(AdvancedSuit.Execute))]
-	internal static class AdvancedSuitExecutePatch {
-		/// <summary>Snapshots battery charge before vanilla execution.</summary>
-		[HarmonyPrefix]
-		private static void Prefix(AdvancedSuit __instance, out float __state) {
-			__state = CapturePreTickCharge(__instance, __instance.Battery);
-		}
-
-		/// <summary>Replaces the vanilla 2.5 J deduction with the chip's scaled drain.</summary>
-		[HarmonyPostfix]
-		private static void Postfix(AdvancedSuit __instance, float __state) {
-			ApplyScaledBatteryDrain(__instance, __instance.Battery, __state);
-		}
-	}
-
-	/// <summary>
-	/// Scales chip battery drain inside mining robots (<see cref="RobotMining"/> / AIMEe).
-	/// </summary>
-	[HarmonyPatch(typeof(RobotMining), nameof(RobotMining.Execute))]
-	internal static class RobotMiningExecutePatch {
-		/// <summary>Snapshots battery charge before vanilla execution.</summary>
-		[HarmonyPrefix]
-		private static void Prefix(RobotMining __instance, out float __state) {
-			__state = CapturePreTickCharge(__instance, __instance.Battery);
-		}
-
-		/// <summary>Replaces the vanilla 2.5 J deduction with the chip's scaled drain.</summary>
-		[HarmonyPostfix]
-		private static void Postfix(RobotMining __instance, float __state) {
-			ApplyScaledBatteryDrain(__instance, __instance.Battery, __state);
-		}
-	}
-
-	/// <summary>
-	/// Scales chip battery drain inside <see cref="AdvancedTablet"/> devices.
-	/// </summary>
-	[HarmonyPatch(typeof(AdvancedTablet), nameof(AdvancedTablet.Execute))]
-	internal static class AdvancedTabletExecutePatch {
-		/// <summary>Snapshots battery charge before vanilla execution.</summary>
-		[HarmonyPrefix]
-		private static void Prefix(AdvancedTablet __instance, out float __state) {
-			__state = CapturePreTickCharge(__instance, __instance.Battery);
-		}
-
-		/// <summary>Replaces the vanilla 2.5 J deduction with the chip's scaled drain.</summary>
-		[HarmonyPostfix]
-		private static void Postfix(AdvancedTablet __instance, float __state) {
-			ApplyScaledBatteryDrain(__instance, __instance.Battery, __state);
-		}
-	}
-
-	/// <summary>
-	/// Scales chip battery drain inside <see cref="SurvivalToolbelt"/> items.
-	/// </summary>
-	[HarmonyPatch(typeof(SurvivalToolbelt), nameof(SurvivalToolbelt.Execute))]
-	internal static class SurvivalToolbeltExecutePatch {
-		/// <summary>Snapshots battery charge before vanilla execution.</summary>
-		[HarmonyPrefix]
-		private static void Prefix(SurvivalToolbelt __instance, out float __state) {
-			__state = CapturePreTickCharge(__instance, __instance.Battery);
-		}
-
-		/// <summary>Replaces the vanilla 2.5 J deduction with the chip's scaled drain.</summary>
-		[HarmonyPostfix]
-		private static void Postfix(SurvivalToolbelt __instance, float __state) {
-			ApplyScaledBatteryDrain(__instance, __instance.Battery, __state);
-		}
 	}
 }

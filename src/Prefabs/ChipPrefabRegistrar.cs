@@ -11,7 +11,7 @@ using UnityEngine;
 namespace MoreMicroprocessors;
 
 /// <summary>
-/// Clones vanilla <c>ItemIntegratedCircuit10</c> into the six new microprocessor prefabs,
+/// Clones vanilla <c>ItemIntegratedCircuit10</c> into the six custom microprocessor prefabs,
 /// applies optional custom embedded meshes (falling back to HSV-tinted placeholders),
 /// registers Stationpedia localisation, and injects Electronics Printer recipes.
 /// </summary>
@@ -24,20 +24,19 @@ internal static class ChipPrefabRegistrar {
 	private static bool _prefabsRegistered;
 
 	/// <summary>
-	/// Registers all custom microprocessor prefabs, localisation, and Electronics Printer recipes.
-	/// Safe to call repeatedly; idempotent per prefab-load cycle.
+	/// Registers all custom microprocessor prefabs, localisation, Stationpedia guide, and Electronics Printer recipes.
+	/// Safe to call repeatedly; latches only once vanilla <c>ItemIntegratedCircuit10</c> is loaded.
 	/// </summary>
 	public static void Register() {
 		ChipSpecRegistry.EnsureHashesInitialised();
 
 		try {
-			RegisterLocalizations();
-			StationpediaPatches.Register();
+			RegisterLocalisations();
+			ChipStationpediaRegistrar.Register();
 			DelightfulDiegeticsCompat.RegisterAllChipLimits();
 
-			if (!_prefabsRegistered) {
+			if (!_prefabsRegistered && RegisterCustomPrefabs()) {
 				_prefabsRegistered = true;
-				RegisterCustomPrefabs();
 			}
 
 			ChipRecipeRegistrar.RegisterRecipes();
@@ -47,11 +46,12 @@ internal static class ChipPrefabRegistrar {
 	}
 
 	/// <summary>
-	/// Re-attempts Electronics Printer recipe injection once XML data files finish loading.
+	/// Re-attempts localisation and Electronics Printer recipe injection once XML data files finish loading.
 	/// </summary>
 	public static void EnsureRecipesRegistered() {
 		try {
-			RegisterLocalizations();
+			RegisterLocalisations();
+			DelightfulDiegeticsCompat.RegisterAllChipLimits();
 			ChipRecipeRegistrar.RegisterRecipes();
 		} catch (Exception ex) {
 			MoreMicroprocessorsPlugin.Log?.LogError($"Failed to inject Electronics Printer recipes: {ex}");
@@ -63,6 +63,7 @@ internal static class ChipPrefabRegistrar {
 	/// </summary>
 	public static void ResetPrefabs() {
 		_prefabsRegistered = false;
+		DelightfulDiegeticsCompat.Reset();
 		PrefabCloneHelper.Reset();
 	}
 
@@ -79,7 +80,7 @@ internal static class ChipPrefabRegistrar {
 	/// <summary>
 	/// Registers display names and descriptions for all microprocessors (including the vanilla IC10).
 	/// </summary>
-	private static void RegisterLocalizations() {
+	private static void RegisterLocalisations() {
 		foreach (ChipSpec spec in ChipSpecRegistry.AllSpecs) {
 			int hash = Animator.StringToHash(spec.PrefabName);
 			PrefabLocalization.RegisterThing(hash, spec.DisplayName, spec.BuildDescription());
@@ -88,14 +89,12 @@ internal static class ChipPrefabRegistrar {
 
 	/// <summary>
 	/// Clones <c>ItemIntegratedCircuit10</c> into each custom chip prefab and applies custom models or fallback tints.
+	/// Returns <c>true</c> when vanilla prefabs are ready and cloning ran; <c>false</c> to retry later.
 	/// </summary>
-	private static void RegisterCustomPrefabs() {
+	private static bool RegisterCustomPrefabs() {
 		ProgrammableChip vanillaSource = Prefab.Find<ProgrammableChip>(ChipSpecRegistry.VanillaIc10PrefabName);
-		if (vanillaSource == null) {
-			MoreMicroprocessorsPlugin.Log?.LogWarning(
-				$"Could not find {ChipSpecRegistry.VanillaIc10PrefabName}; skipping custom chip registration."
-			);
-			return;
+		if (vanillaSource == null || Prefab.PrefabsGameObject == null) {
+			return false;
 		}
 
 		foreach (ChipSpec spec in ChipSpecRegistry.AllSpecs) {
@@ -103,6 +102,8 @@ internal static class ChipPrefabRegistrar {
 				RegisterCustomPrefab(spec, vanillaSource);
 			}
 		}
+
+		return true;
 	}
 
 	/// <summary>
@@ -141,11 +142,18 @@ internal static class ChipPrefabRegistrar {
 			return;
 		}
 
-		string visualSource = customModel != null ? " [custom model]" : " [tinted placeholder]";
 		MoreMicroprocessorsPlugin.Log?.LogInfo(
 			$"Registered {spec.ShortCode} ({spec.PrefabName}, {spec.MaxLines}L/{spec.MaxBytes}B, {spec.OpsPerTick} ops/tick, {spec.StackSize} stack, {spec.PowerWatts:0}W)"
-				+ visualSource
+				+ GetVisualSourceTag(customModel)
 		);
+	}
+
+	/// <summary>Returns a concise log tag describing which visual representation was applied to a cloned chip.</summary>
+	private static string GetVisualSourceTag(GameObject customModel) {
+		if (PrefabRegistryHelper.IsHeadless) {
+			return " [headless]";
+		}
+		return customModel != null ? " [custom model]" : " [tinted placeholder]";
 	}
 
 	/// <summary>
