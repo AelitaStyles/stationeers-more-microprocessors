@@ -29,7 +29,7 @@ internal static class ChipStationpediaRegistrar {
 	/// </summary>
 	private static string BuildComparisonPageText() {
 		StringBuilder sb = new();
-		sb.AppendLine("Recatek's {THING:ItemIntegratedCircuit10} became the off-world automation standard mostly because it was cheap enough to lose to a stray pressure wave. Naturally, Recatek's product division expanded the range in both directions, trading program capacity against execution speed from bare smelted metals up to turbine superalloys.");
+		sb.AppendLine("Recatek's {THING:ItemIntegratedCircuit10} became the off-world automation standard mostly because it was cheap enough to lose to a stray pressure wave. Over time Recatek filled out the rest of the line, from bare-metal budget chips up to power-hungry superalloy dies.");
 		sb.AppendLine();
 		sb.AppendLine("All seven models keep 18 registers (r0 to r15, sp, ra) and fit every standard programmable chip slot. Oversized scripts fail with a compile error instead of truncating, leaving your source code intact to re-import.");
 		sb.AppendLine();
