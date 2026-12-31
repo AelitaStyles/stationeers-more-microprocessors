@@ -70,6 +70,7 @@ public sealed class MoreMicroprocessorsPlugin : BaseUnityPlugin {
 			Lifecycle.OnInputPrefabsPopulated(PrefabThumbnailRenderer.SyncAllInputPrefabsThumbnails);
 			Lifecycle.OnBeforeStationpediaInitialize(ChipPrefabRegistrar.Register);
 			Lifecycle.OnAfterLoadDataFiles(ChipPrefabRegistrar.EnsureRecipesRegistered);
+			Lifecycle.OnGenerateRecipeList(ChipRecipeRegistrar.HandleGenerateRecipeList);
 			Lifecycle.OnClearWorld(ProgrammableChipPatches.ClearSessionState);
 			Lifecycle.OnClearWorld(InputSourceCodePatches.ClearSessionState);
 			Lifecycle.OnClearPrefabs(ChipPrefabRegistrar.ResetPrefabs);

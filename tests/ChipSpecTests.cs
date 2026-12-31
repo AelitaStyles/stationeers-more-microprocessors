@@ -172,4 +172,16 @@ public sealed class ChipSpecTests {
 		Assert.Equal(50f, ChipLimitHelper.ComputePostTickBatteryCharge(50f, 50f, 11.0f), precision: 3);
 		Assert.Equal(50f, ChipLimitHelper.ComputePostTickBatteryCharge(float.NaN, 50f, 11.0f), precision: 3);
 	}
+
+	[Fact]
+	public void AllSpecs_MatchSharedIc10ChipProfileCatalogue() {
+		foreach (ChipSpec spec in ChipSpecRegistry.AllSpecs) {
+			Assert.True(Stationeers.Compiler.Ic10ChipProfile.TryParse(spec.ShortCode, out var shared));
+			Assert.Same(shared, spec.Profile);
+			Assert.Equal(shared.MaxLines, spec.MaxLines);
+			Assert.Equal(shared.MaxBytes, spec.MaxBytes);
+			Assert.Equal(shared.OpsPerTick, spec.OpsPerTick);
+			Assert.Equal(shared.StackSize, spec.StackSize);
+		}
+	}
 }

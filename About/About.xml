@@ -6,13 +6,13 @@
 	<ModID />
 	<Name>More Microprocessors</Name>
 	<Author>Snowy</Author>
-	<Version>1.1.2</Version>
+	<Version>1.2.0</Version>
 	<Description>[h1]More Microprocessors[/h1]
 
-		Adds six new programmable microprocessors alongside a rebalanced IC10, trading code space against execution speed from early-game ingots to late-game superalloys.
+		Adds six new programmable microprocessors alongside a rebalanced IC10, letting you trade code size against tick speed from early-game ingots up to late-game superalloys.
 
-		[h2]Microprocessors[/h2]
-		Crafted in the Electronics Printer. Higher tiers draw more power and run hotter in their housing.
+		[h2]Features[/h2]
+		Crafted in the Electronics Printer and compatible with every standard IC slot (housings, laptops, rockets, suits, and modded racks). Higher-tier chips draw more power and run hotter in their housing, and oversized scripts raise a compile error rather than silently cutting off your code.
 		[list]
 		[*][b]IC08 (Tier 1):[/b] 256 lines, 8 KB, 128 ops/tick, 256 stack, 35 W. Cheap early-game chip made from Iron, Copper, and Gold.
 		[*][b]IC10 (Tier 1):[/b] 512 lines, 16 KB, 128 ops/tick, 512 stack, 50 W. Vanilla chip, rebalanced.
@@ -23,15 +23,14 @@
 		[*][b]IC1X (Tier 2):[/b] 512 lines, 16 KB, 512 ops/tick, 2048 stack, 220 W.
 		[/list]
 
-		[h2]Compatibility[/h2]
+		[h2]Optional Mod Support[/h2]
 		[list]
-		[*]Fits every standard IC slot (housings, laptops, rockets, suits, and modded racks).
-		[*]Oversized scripts raise a compile error instead of truncating, so your code stays intact to re-import.
-		[*]Works in multiplayer, with Delightful Diegetics, and with StationeersIC10Editor.
+		[*][b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3856485820]Delightful Diegetics[/url]:[/b] Adapts the in-world IC10 editor's line and size limits automatically to each chip tier.
+		[*][b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3592775931]StationeersIC10Editor[/url]:[/b] Respects each chip's expanded limits in the editor.
 		[/list]
 
 		[h2]Requirements[/h2]
-		Requires [url=https://github.com/StationeersLaunchPad/StationeersLaunchPad]StationeersLaunchPad[/url] and BepInEx. Subscribing on Steam alone will not load this mod.
+		Requires [url=https://github.com/StationeersLaunchPad/StationeersLaunchPad]StationeersLaunchPad[/url] (and BepInEx). Subscribing on Steam alone will not load this mod.
 
 		[h2]Bug Reports &amp; Contributions[/h2]
 		Source, bug reports, and pull requests live on [url=https://github.com/AelitaStyles/stationeers-more-microprocessors]GitHub[/url].
@@ -39,6 +38,12 @@
 		[b]AI Disclosure:[/b] Designed and tested by me with human-made assets; AI is only used for C# coding assistance and every line is reviewed. If it breaks, yell at me and I'll fix it.
 	</Description>
 	<ChangeLog>
+		[h3]Version 1.2.0:[/h3]
+		[list]
+		[*]Refined Stationpedia descriptions across all microprocessors
+		[*]Minor backend updates
+		[/list]
+
 		[h3]Version 1.1.0:[/h3]
 		[list]
 		[*]Battery-powered portable devices (suits, AIMEe, tablets, and toolbelts) now drain battery proportionally to the installed chip's wattage

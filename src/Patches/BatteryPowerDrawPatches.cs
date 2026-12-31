@@ -3,9 +3,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using Assets.Scripts.Objects;
-using Assets.Scripts.Objects.Clothing;
 using Assets.Scripts.Objects.Electrical;
 using Assets.Scripts.Objects.Items;
 using HarmonyLib;
@@ -18,13 +18,6 @@ namespace MoreMicroprocessors;
 /// (suits, AIMEe, tablets, and toolbelts) proportionally to the installed microprocessor's wattage.
 /// </summary>
 internal static class BatteryPowerDrawPatches {
-	private static readonly Type[] TargetTypes = {
-		typeof(SuitBase),
-		typeof(AdvancedSuit),
-		typeof(RobotMining),
-		typeof(AdvancedTablet),
-		typeof(SurvivalToolbelt)
-	};
 
 	/// <summary>
 	/// Pre-tick battery charge and target drain carried from a holder's <c>Execute</c> prefix to its postfix.
@@ -59,14 +52,10 @@ internal static class BatteryPowerDrawPatches {
 		/// battery energy per simulation tick.
 		/// </summary>
 		[HarmonyTargetMethods]
-		private static IEnumerable<MethodBase> TargetMethods() {
-			foreach (Type type in TargetTypes) {
-				MethodInfo method = AccessTools.DeclaredMethod(type, nameof(ICircuitHolder.Execute), Type.EmptyTypes);
-				if (method != null) {
-					yield return method;
-				}
-			}
-		}
+		private static IEnumerable<MethodBase> TargetMethods() =>
+			HarmonyOverrideFinder
+				.FindConcreteOverrides<ICircuitHolder>(nameof(ICircuitHolder.Execute), Type.EmptyTypes)
+				.Where(static m => typeof(IBatteryPowered).IsAssignableFrom(m.DeclaringType));
 
 		/// <summary>Snapshots battery charge and chip drain before vanilla <c>Execute()</c> runs.</summary>
 		[HarmonyPrefix]

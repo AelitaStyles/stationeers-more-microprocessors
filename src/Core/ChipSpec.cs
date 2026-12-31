@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Aelita Styles
 // SPDX-License-Identifier: MIT
 
-using System.Globalization;
+using System;
+using Stationeers.Compiler;
+using Stationeers.ModKit;
 
 namespace MoreMicroprocessors;
 
@@ -20,11 +22,15 @@ public enum ChipTier {
 }
 
 /// <summary>
-/// Immutable hardware and crafting specification for a programmable microprocessor model.
+/// Immutable hardware and crafting specification for a programmable microprocessor model,
+/// wrapping the shared <see cref="Ic10ChipProfile"/> limits from <c>stationeers-compiler</c>.
 /// </summary>
 public sealed class ChipSpec {
 	/// <summary>Stationpedia page key for the Recatek Microprocessors comparison guide.</summary>
 	public const string ComparisonPageKey = "RecatekMicroprocessorsPage";
+
+	/// <summary>Shared compiler/linter hardware limits profile for this microprocessor.</summary>
+	public Ic10ChipProfile Profile { get; }
 
 	/// <summary>Registered Stationeers prefab name (used for save compatibility and hashing).</summary>
 	public string PrefabName { get; }
@@ -45,16 +51,16 @@ public sealed class ChipSpec {
 	public bool IsVanilla { get; }
 
 	/// <summary>Maximum number of IC10 source lines accepted by this chip.</summary>
-	public int MaxLines { get; }
+	public int MaxLines => Profile.MaxLines;
 
 	/// <summary>Maximum ASCII source byte length accepted by this chip.</summary>
-	public int MaxBytes { get; }
+	public int MaxBytes => Profile.MaxBytes;
 
 	/// <summary>Maximum IC10 instructions executed per simulation tick.</summary>
-	public int OpsPerTick { get; }
+	public int OpsPerTick => Profile.OpsPerTick;
 
 	/// <summary>Number of 64-bit floating-point entries in the chip's internal stack.</summary>
-	public int StackSize { get; }
+	public int StackSize => Profile.StackSize;
 
 	/// <summary>Rated active wattage in a standard Circuit Housing (vanilla IC10 baseline is 50 W).</summary>
 	public float PowerWatts { get; }
@@ -66,33 +72,27 @@ public sealed class ChipSpec {
 	public string[] BundleAssetCandidates { get; }
 
 	/// <summary>
-	/// Creates a new microprocessor specification.
+	/// Creates a new microprocessor specification backed by <paramref name="profile"/>.
 	/// </summary>
 	public ChipSpec(
+		Ic10ChipProfile profile,
 		string prefabName,
 		string shortCode,
 		string displayName,
 		string flavourText,
 		ChipTier tier,
 		bool isVanilla,
-		int maxLines,
-		int maxBytes,
-		int opsPerTick,
-		int stackSize,
 		float powerWatts,
 		float? fallbackAccentHue,
 		string[] bundleAssetCandidates
 	) {
+		Profile = profile ?? throw new ArgumentNullException(nameof(profile));
 		PrefabName = prefabName;
 		ShortCode = shortCode;
 		DisplayName = displayName;
 		FlavourText = flavourText;
 		Tier = tier;
 		IsVanilla = isVanilla;
-		MaxLines = maxLines;
-		MaxBytes = maxBytes;
-		OpsPerTick = opsPerTick;
-		StackSize = stackSize;
 		PowerWatts = powerWatts;
 		FallbackAccentHue = fallbackAccentHue;
 		BundleAssetCandidates = bundleAssetCandidates;
@@ -102,9 +102,9 @@ public sealed class ChipSpec {
 	/// Builds the Stationpedia and tooltip description for this chip.
 	/// </summary>
 	public string BuildDescription() {
-		string watts = PowerWatts.ToString("0", CultureInfo.InvariantCulture);
+		string watts = UnitFormatting.FormatPowerWatts(PowerWatts);
 		return $"{FlavourText}\n"
-			+ $"{MaxLines} lines / {MaxBytes} bytes | {OpsPerTick} ops/tick | {StackSize} stack | {watts} W\n"
+			+ $"{MaxLines} lines / {MaxBytes} bytes | {OpsPerTick} ops/tick | {StackSize} stack | {watts}\n"
 			+ $"{{LINK:{ComparisonPageKey};Compare Recatek models}}";
 	}
 }

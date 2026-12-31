@@ -8,7 +8,6 @@ using Assets.Scripts.Networks;
 using Assets.Scripts.Objects.Electrical;
 using Assets.Scripts.Objects.Pipes;
 using HarmonyLib;
-using Objects.Electrical;
 using Stationeers.ModKit;
 
 namespace MoreMicroprocessors;
@@ -16,29 +15,20 @@ namespace MoreMicroprocessors;
 /// <summary>
 /// Scales active power draw (and consequently waste heat) of wired <see cref="ICircuitHolder"/> devices
 /// based on the installed microprocessor's speed and tier specification.
-/// Targets <see cref="Device.GetUsedPower"/> as well as the wired <see cref="ICircuitHolder"/> subclasses
-/// that override <c>GetUsedPower</c> without delegating to <c>base.GetUsedPower</c>.
+/// Targets <see cref="Device.GetUsedPower"/> as well as every concrete <see cref="ICircuitHolder"/>
+/// subclass that overrides <c>GetUsedPower</c>.
 /// </summary>
 [HarmonyPatch]
 internal static class DevicePowerDrawPatches {
-	private static readonly Type[] TargetTypes = {
-		typeof(Device),
-		typeof(AirConditioner),
-		typeof(FiltrationMachineBase),
-		typeof(IndustrialFiltration),
-		typeof(Fermenter)
-	};
-
 	/// <summary>
-	/// Resolves <c>GetUsedPower(CableNetwork)</c> across <see cref="Device"/> and each wired
+	/// Resolves <c>GetUsedPower(CableNetwork)</c> across <see cref="Device"/> and every wired
 	/// <see cref="ICircuitHolder"/> subclass that overrides it directly.
 	/// </summary>
 	[HarmonyTargetMethods]
 	private static IEnumerable<MethodBase> TargetMethods() {
 		Type[] signature = { typeof(CableNetwork) };
-		foreach (Type type in TargetTypes) {
-			MethodInfo method = AccessTools.DeclaredMethod(type, nameof(Device.GetUsedPower), signature);
-			if (method != null) {
+		foreach (MethodBase method in HarmonyOverrideFinder.FindConcreteOverrides<Device>(nameof(Device.GetUsedPower), signature)) {
+			if (method.DeclaringType == typeof(Device) || typeof(ICircuitHolder).IsAssignableFrom(method.DeclaringType)) {
 				yield return method;
 			}
 		}
